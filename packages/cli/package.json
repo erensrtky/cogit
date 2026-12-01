@@ -45,8 +45,8 @@
     "prepack": "npm --prefix ../.. run build && node ../../scripts/copy-docs.mjs"
   },
   "devDependencies": {
-    "@inquirer/prompts": "^8.8.0",
-    "@secretlint/core": "^14.0.1",
+    "@inquirer/prompts": "^8.8.1",
+    "@secretlint/core": "^14.1.0",
     "commander": "^15.1.0",
     "mermaid": "^11.17.2",
     "smol-toml": "^1.9.1",
