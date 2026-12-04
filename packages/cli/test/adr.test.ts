@@ -151,10 +151,15 @@ describe("loadAdrs", () => {
       await copyFile(join(FIXTURES, name), join(root, "docs", "adr", name));
     await writeFile(join(root, "docs", "adr", "README.md"), "# index\n");
     await copyFile(join(FIXTURES, "0003-nygard.md"), join(root, "doc", "adr", "0009-other.md"));
-    await chmod(join(root, "docs", "adr", "0005-no-scope.md"), 0o000);
+    const locked = join(root, "docs", "adr", "0005-no-scope.md");
+    await chmod(locked, 0o000);
+    // chmod cannot lock a file for root or on Windows, so ask the file system.
+    const unreadable = await readFile(locked).then(
+      () => 0,
+      () => 1,
+    );
     const warnings: string[] = [];
     const adrs = await loadAdrs(root, (line) => warnings.push(line));
-    const unreadable = process.getuid?.() === 0 ? 0 : 1;
     expect(adrs.map((a) => a.file)).toEqual([
       "docs/adr/0001-start-project.md",
       "docs/adr/0002-madr.md",
