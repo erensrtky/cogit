@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { adrLine, adrsCovering, loadAdrs } from "../adr.js";
 import { blameCommitHashes, findGitRoot } from "../git.js";
 import { CliError, type Io } from "../io.js";
 import { projectPaths } from "../store/paths.js";
@@ -259,12 +260,14 @@ export async function why(opts: WhyOptions): Promise<WhyHit[]> {
     }
     if (lineHits.length > 0) {
       printHits(io, lineHits);
+      await printCoveringAdrs(io, root, file);
       return lineHits;
     }
 
     const fileHits = await collectWhy(root, file, io.env);
     if (fileHits.length === 0) {
       io.out(`No decisions or rejected alternatives recorded for ${file}.`);
+      await printCoveringAdrs(io, root, file);
       return fileHits;
     }
     io.out(`No thought recorded for ${file}:${line}.`);
@@ -272,16 +275,37 @@ export async function why(opts: WhyOptions): Promise<WhyHit[]> {
     io.out("Thoughts behind the rest of the file:");
     io.out("");
     printHits(io, fileHits);
+    await printCoveringAdrs(io, root, file);
     return fileHits;
   }
 
   const hits = await collectWhy(root, file, io.env);
   if (hits.length === 0) {
     io.out(`No decisions or rejected alternatives recorded for ${file}.`);
+    await printCoveringAdrs(io, root, file);
     return hits;
   }
   printHits(io, hits);
+  await printCoveringAdrs(io, root, file);
   return hits;
+}
+
+/**
+ * The repository's ADRs whose scope covers the file, under the chain: the
+ * lasting decision the line lives under, so it is not undone unknowingly.
+ * Accepted ones plainly, proposed ones marked, superseded ones not at all. A
+ * repository without ADRs prints nothing, so its output stays as it was.
+ */
+async function printCoveringAdrs(io: Io, root: string, file: string): Promise<void> {
+  const gitRoot = await findGitRoot(root);
+  if (gitRoot === undefined) return;
+  const repoPath = repositoryPath(gitRoot, root, file);
+  if (repoPath === undefined) return;
+  const covering = adrsCovering(await loadAdrs(gitRoot, io.warn), repoPath);
+  if (covering.length === 0) return;
+  io.out("");
+  io.out("Decisions covering this file:");
+  for (const adr of covering) io.out(`  ${adrLine(adr)} — ${adr.file}`);
 }
 
 /** The hits in today's `why` format, then the pointer to `show`. */

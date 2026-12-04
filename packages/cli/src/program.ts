@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Command, InvalidArgumentError, Option } from "commander";
 import pkg from "../package.json" with { type: "json" };
+import { adr } from "./commands/adr.js";
 import { backfillTail } from "./commands/backfill.js";
 import { blame } from "./commands/blame.js";
 import { buildProject } from "./commands/build.js";
@@ -174,6 +175,22 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
           ...(opts.line === undefined ? {} : { line: opts.line }),
           io,
         });
+      }),
+    );
+
+  program
+    .command("adr")
+    .description("list the repository's ADRs with the conversation behind each")
+    .helpGroup("Read:")
+    .argument("[dir]", "project directory", ".")
+    .option("-C, --dir <dir>", "project directory (same as the positional)")
+    .option("--json", "print JSON instead of text")
+    .addHelpText("after", examples("cogit adr", "cogit adr --json"))
+    .action(
+      run(async (dir: string, opts: { dir?: string; json?: boolean }) => {
+        const io = makeIo(false);
+        await readyToRead(opts.dir ?? dir, io);
+        await adr({ dir: opts.dir ?? dir, io, ...(opts.json === true ? { json: true } : {}) });
       }),
     );
 

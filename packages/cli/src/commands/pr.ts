@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
+import { type AdrStatus, adrLine, adrsCovering, isAdrPath, loadAdrs } from "../adr.js";
 import { cogitIgnored, findGitRoot, gitUserEmail, readCommitFiles } from "../git.js";
 import { CliError, type Io } from "../io.js";
 import type { Session } from "../schema/session.js";
@@ -120,6 +121,21 @@ export interface PrLedHere {
 /** How far up the thread `ledHere` looks. */
 const LED_HERE_DEPTH = 5;
 
+/** A repository ADR the pull request falls under, or one it changes. */
+export interface PrAdr {
+  id: string;
+  /** Repository-relative path of the ADR. */
+  file: string;
+  title: string;
+  status: AdrStatus;
+  /** The branch's changed files its scope covers; empty when it is only listed as changed. */
+  files: string[];
+  /** The branch changes the ADR file itself. */
+  changed: boolean;
+  /** The ADR file is gone at the head: the branch deleted it. */
+  removed?: boolean;
+}
+
 export interface PrModel {
   base: PrBase;
   head: string;
@@ -129,6 +145,11 @@ export interface PrModel {
   sessions: PrSessionLine[];
   thoughts: PrThought[];
   unlinked: PrUnlinkedCommit[];
+  /**
+   * The ADRs whose scope the branch's files fall under, and the ADRs it changes.
+   * Absent when there are none, so a repository without ADRs reads as before.
+   */
+  adrs?: PrAdr[];
 }
 
 /** `git log` for a branch, oldest first: `%H%x00%h%x00%cI%x00%ae%x00%s` per line. */
@@ -540,6 +561,19 @@ export function formatPr(model: PrModel, opts: PrFormatOptions): string {
     }
   }
 
+  if (model.adrs !== undefined && model.adrs.length > 0) {
+    lines.push("", "## Decisions this PR falls under");
+    for (const adr of model.adrs) {
+      if (adr.removed === true) {
+        lines.push(`- ADR ${adr.id} — \`${adr.file}\` — removed in this PR`);
+        continue;
+      }
+      const changed = adr.changed ? " — changed in this PR" : "";
+      lines.push(`- ${adrLine(adr)} — \`${adr.file}\`${changed}`);
+      if (opts.includeFiles) for (const file of adr.files) lines.push(`  - \`${file}\``);
+    }
+  }
+
   lines.push("", "## Commits without a recorded thought");
   if (model.unlinked.length === 0) {
     lines.push("_None: every commit carries a recorded thought._");
@@ -706,7 +740,7 @@ async function collectPr(
           commits.map((commit) => commit.full),
         );
 
-  return buildPrModel({
+  const model = buildPrModel({
     base,
     head,
     policy: (await cogitIgnored(root)) ? "ignore" : "share",
@@ -721,6 +755,48 @@ async function collectPr(
       };
     }),
   });
+  const adrs = await prAdrs(gitRoot, [...files.values()].flat());
+  return adrs.length === 0 ? model : { ...model, adrs };
+}
+
+/**
+ * The ADRs the branch falls under: those in force whose scope covers a changed
+ * file, then any ADR file the branch changes, whatever its scope says. Read
+ * from the checkout; an ADR the branch deleted keeps only its path.
+ */
+export async function prAdrs(gitRoot: string, changedFiles: readonly string[]): Promise<PrAdr[]> {
+  const changed = [...new Set(changedFiles)].sort();
+  const changedAdrs = new Set(changed.filter(isAdrPath));
+  const adrs = await loadAdrs(gitRoot);
+  const out: PrAdr[] = [];
+  for (const adr of adrs) {
+    const files = changed.filter((file) => adrsCovering([adr], file).length > 0);
+    const isChanged = changedAdrs.has(adr.file);
+    if (files.length === 0 && !isChanged) continue;
+    out.push({
+      id: adr.id,
+      file: adr.file,
+      title: adr.title,
+      status: adr.status,
+      files,
+      changed: isChanged,
+    });
+  }
+  const loaded = new Set(adrs.map((adr) => adr.file));
+  for (const file of changedAdrs) {
+    if (loaded.has(file)) continue;
+    const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+    out.push({
+      id: /^(\d+)/.exec(name)?.[1] ?? name,
+      file,
+      title: name,
+      status: "proposed",
+      files: [],
+      changed: true,
+      removed: true,
+    });
+  }
+  return out;
 }
 
 /**
