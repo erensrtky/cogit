@@ -121,9 +121,9 @@ Sessions older than a day (`inboxMaxAgeDays`) leave the inbox; the map still has
 
 ## Files
 
-The Files view lists every code file a recorded message touched, most recently first, with a
-count. Documents, config, lockfiles and build folders are left out, by the code graph when the
-project has one and by name when it does not (see the Graph view below); `cogit log --file`
+The Files view lists every file a recorded message touched, most recently first, with a
+count. Config, lockfiles, dotfiles and build folders are left out by name (see the Graph view
+below); `cogit log --file`
 still answers for any path, and a file a message's card opens is shown either way. Opening a file lists the messages that changed it; opening one of those jumps to it on
 the map. In the terminal: `cogit log --file <path>` and `cogit why <path>`.
 
@@ -141,34 +141,27 @@ are not inside, that one lights up. **Open in place**, offered on the outermost 
 are instead, keeping the others around them: an opened one stays as a small hub in its own
 colour, its parts hang from it, and a click on the hub folds it again.
 
-Two parts are linked when they touched the same code files, thicker for more. A file counts
+Two parts are linked when they touched the same files, thicker for more. A file counts
 for less the more parts touched it, so a file everything touches links nothing and a rare one
 links strongly; each part keeps its three strongest links.
 
 Pick a file in the **Files** panel, which opens with the Graph view, to narrow the picture to
-the work on that file and the recorded files it imports or is imported by; **All files** at
+the work on that file; **All files** at
 the top of the list goes back to the whole project. With a file in focus, what touched it has
 a thick accent outline and gathers in the middle, and the focus file itself does not count
-for links. **Show files** draws the files too: the focus and its linked files with their
-imports and which part touched which, or for the whole project its 25 most discussed files.
+for links. **Show files** draws the files too: the focus file and which part touched it, or
+for the whole project its 25 most discussed files and which part touched which.
 
 A ringed part landed a commit. **Show commits** draws each commit as a square tied to what
 landed it and, with the files drawn, to the files it changed; clicking one opens the message
 that made it.
 
-The Files list holds code only: the files the code graph has as code, so documents, config,
-lockfiles and anything `.gitignore` keeps out of the graph stay out. Without a graph it leaves
-out config, lockfiles, dotfiles and dependency or build folders by name. The git view's Files
-list is the same.
+The Files list leaves out config, lockfiles, dotfiles and dependency or build folders by name.
+The git view's Files list is the same.
 
 The map remembers, per project and per browser, how you left it: the git or Graph view,
 the side panel, the file in focus, the layers you turned on and where you were in the onion.
 A refresh or a switch between the views comes back to it.
-
-The import links come from a code graph: cogit reads the one
-[graphify](https://github.com/safishamsi/graphify) writes (`graphify update .`), and never
-builds or refreshes it itself. Without one the view shows the focus file and its messages
-only. See [Getting started](getting-started.md).
 
 ## Pull request
 

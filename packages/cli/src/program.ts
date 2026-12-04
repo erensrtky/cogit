@@ -448,13 +448,14 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
       "enable the plugin for this project and stop sessions that start without it",
     )
     .option("--no-project-settings", "leave the project's .claude/settings.json unchanged")
-    .option("--graph", "build the code graph when graphify is installed and there is none")
-    .option("--no-graph", "do not build the code graph")
+    // Older scripts may still pass these; they do nothing now.
+    .addOption(new Option("--graph").hideHelp())
+    .addOption(new Option("--no-graph").hideHelp())
     .option("-y, --yes", "accept defaults for every question")
     .addHelpText("after", examples("cogit init", "cogit init ../my-app --git share --yes"))
     .action(
-      run(async (dir: string, opts: InitOptions & { yes?: boolean }) => {
-        const { yes, ...rest } = opts;
+      run(async (dir: string, opts: InitOptions & { yes?: boolean; graph?: boolean }) => {
+        const { yes, graph: _graph, ...rest } = opts;
         // --yes never changes Claude Code's permissions on its own
         if (yes) rest.allowSkill ??= false;
         // nor the project's shared settings

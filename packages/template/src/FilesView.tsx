@@ -41,12 +41,11 @@ function reasonOf(
 /**
  * The list also picks a file: in the Graph view the graph is drawn around it,
  * in the git view the work that did not touch it fades. The rows say which
- * file is picked and which are linked to it.
+ * file is picked.
  */
 export interface FilesPick {
   /** The file in focus; undefined is the whole project. */
   current: string | undefined;
-  linked: ReadonlySet<string>;
   /** A file to focus on, or null for the whole project. */
   onPick: (path: string | null) => void;
   /** What picking a row does, for its tooltip. */
@@ -158,7 +157,6 @@ export function FilesView({
             {all.map((file) => {
               const open = openPath === file.path;
               const picked = pick?.current === file.path;
-              const linked = pick?.linked.has(file.path) === true;
               return (
                 <li key={file.path} data-file-path={file.path}>
                   <div className="outline-row">
@@ -174,14 +172,10 @@ export function FilesView({
                     <button
                       type="button"
                       className={`outline-item file-row${activePath === file.path ? " is-active" : ""}${
-                        picked ? " is-picked" : linked ? " is-linked" : ""
+                        picked ? " is-picked" : ""
                       }`}
                       aria-current={picked ? "true" : undefined}
-                      title={
-                        pick === undefined
-                          ? file.path
-                          : `${file.path}${linked ? " · linked to the file in focus" : ""} · ${pick.hint}`
-                      }
+                      title={pick === undefined ? file.path : `${file.path} · ${pick.hint}`}
                       onClick={() => {
                         // A row picks the file and opens its history.
                         if (pick !== undefined) {

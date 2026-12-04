@@ -73,6 +73,15 @@ describe("commands through the CLI", () => {
     expect(await readSkillAllowed(io.env)).toBe(true);
   });
 
+  it("still accepts the retired --graph and --no-graph, asks nothing about them and hides them", async () => {
+    expect(await cli("init", root, "--yes", "--retention", "keep", "--graph")).toBe("");
+    expect(await cli("init", root, "--yes", "--retention", "keep", "--no-graph")).toBe("");
+    expect(io.asked.filter((question) => /graph/i.test(question))).toEqual([]);
+    expect(io.lines.filter((line) => /graph/i.test(line))).toEqual([]);
+    const init = createProgram().commands.find((c) => c.name() === "init");
+    expect(init?.helpInformation()).not.toMatch(/graph/);
+  });
+
   it("rejects a bad --retention value", async () => {
     expect(await cli("init", root, "--retention", "0")).toMatch(/days \(>= 1\) or keep/);
     expect(await cli("init", root, "--yes", "--retention", "90", "--language", "auto")).toBe("");

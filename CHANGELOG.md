@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The map runs on React Flow 13 (`@xyflow/react` 12 → 13). Nothing changes on screen: the map's controls still follow the theme switch, and on System they follow your browser's light or dark preference.
 
+### Removed
+- The map's Graph view no longer links files by their imports, and cogit no longer reads graphify's code graph: `cogit init` stops offering to build one and `cogit build` removes the old `.cogit/state/graph-index.json`. Sessions, messages and the files they touched draw as before; the Files list now leaves out only config, lockfiles, dotfiles and build folders by name. `--graph` and `--no-graph` are still accepted and do nothing.
+
 ## [1.5.3] - 2026-11-25
 ### Changed
 - Secret masking uses secretlint 14, whose recommended rules now come inside its core package; the separate preset package is gone. Same rules, plus secretlint's fix for words like `xapp-le-kernel` being taken for Slack tokens.

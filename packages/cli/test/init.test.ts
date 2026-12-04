@@ -448,7 +448,7 @@ describe("allowSkill", () => {
 
 describe("init with Codex on the machine", () => {
   const codex = AGENTS.codex as AgentAdapter;
-  const opts = { git: "ignore", language: "auto", graph: false } as const;
+  const opts = { git: "ignore", language: "auto" } as const;
   const gitRepo = () => promisify(execFile)("git", ["init", "-q", root]);
 
   it("asks nothing of Claude Code where only Codex is, and says how to install the plugin", async () => {

@@ -76,9 +76,6 @@ describe("projectOverview", () => {
       { path: "src/b.ts", count: 5 },
       { path: "src/a.ts", count: 2 },
     ]);
-    expect(projectOverview({ ...model, codeFiles: ["src/a.ts"] }).files).toEqual([
-      { path: "src/a.ts", count: 2 },
-    ]);
   });
 
   it("is saved for the panel and read back; a missing or broken file is nothing", async () => {

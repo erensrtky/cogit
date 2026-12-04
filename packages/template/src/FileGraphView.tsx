@@ -1,5 +1,5 @@
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ViewFile, ViewFileLink } from "../../cli/src/view/model.js";
+import type { ViewFile } from "../../cli/src/view/model.js";
 import {
   branchKey,
   buildFileGraph,
@@ -31,7 +31,7 @@ import { readViewMemory, rememberView } from "./viewMemory.js";
 /**
  * The Graph view: the work recorded on the project's code, peeled like an
  * onion from sessions to branches to messages. With a file in focus it narrows
- * to the work on that file and the files it imports or is imported by. A
+ * to the work on that file. A
  * message click opens the same drill-down a dot click on the git view gives.
  */
 
@@ -46,8 +46,6 @@ const clip = (title: string): string => (title.length > 24 ? `${title.slice(0, 2
 
 export function FileGraphView({
   files,
-  codeFiles,
-  links,
   focus,
   active,
   onFocus,
@@ -58,9 +56,6 @@ export function FileGraphView({
   memoryKey,
 }: {
   files: readonly ViewFile[] | undefined;
-  /** The recorded files the code graph has as code; undefined without a graph. */
-  codeFiles?: readonly string[] | undefined;
-  links: readonly ViewFileLink[] | undefined;
   focus: string | null;
   active: GraphTarget | null;
   onFocus: (path: string) => void;
@@ -74,12 +69,12 @@ export function FileGraphView({
   /** The project's path: the view remembers its layers and place under it (viewMemory.ts). */
   memoryKey?: string;
 }) {
-  const list = useMemo(() => graphFiles(files ?? [], codeFiles), [files, codeFiles]);
+  const list = useMemo(() => graphFiles(files ?? []), [files]);
   // No file in focus: the whole project.
   const current = focus !== null && list.some((file) => file.path === focus) ? focus : undefined;
   // Where the viewer left this view (viewMemory.ts), unless the caller says.
   const [memory] = useState(() => (memoryKey === undefined ? {} : readViewMemory(memoryKey)));
-  // The files layer: the files the shown parts touched and which imports which.
+  // The files layer: the files the shown parts touched.
   const [showFiles, setShowFiles] = useState(filesAtStart ?? memory.showFiles ?? false);
   // Peeled like an onion: sessions first, a click goes inside one (its
   // branches), then inside a branch (its messages); the trail or Esc goes back.
@@ -110,9 +105,9 @@ export function FileGraphView({
       list.length === 0
         ? null
         : current === undefined
-          ? buildProjectGraph(list, links)
-          : buildFileGraph(list, links, current),
-    [list, links, current],
+          ? buildProjectGraph(list)
+          : buildFileGraph(list, current),
+    [list, current],
   );
   // A remembered place whose session is gone from the picture falls back to the outside.
   const here = useMemo(
@@ -278,7 +273,6 @@ export function FileGraphView({
     }
   }
   const fileNodes = (full?.nodes ?? []).filter((node) => node.kind === "file");
-  const linkedFiles = current === undefined ? fileNodes.length : fileNodes.length - 1;
   const messages = (full?.nodes.length ?? 0) - fileNodes.length;
   const sessions = new Set(
     (full?.nodes ?? []).flatMap((node) => (node.hit === undefined ? [] : [node.hit.sessionId])),
@@ -326,10 +320,7 @@ export function FileGraphView({
     <div className="file-graph">
       <div className="file-graph-main">
         <div className="file-graph-bar">
-          <label
-            className="file-graph-show"
-            title="Draw the files the thoughts touched, and which file imports which"
-          >
+          <label className="file-graph-show" title="Draw the files the thoughts touched">
             <input
               type="checkbox"
               checked={showFiles}
@@ -365,12 +356,8 @@ export function FileGraphView({
           <span className="file-graph-focus">{current ?? "Whole project"}</span>
           <span className="file-graph-meta">
             {current === undefined
-              ? `${linkedFiles} code file${linkedFiles === 1 ? "" : "s"} · ${sessions} session${sessions === 1 ? "" : "s"} · ${messages} message${messages === 1 ? "" : "s"}`
-              : links === undefined
-                ? `${sessions} session${sessions === 1 ? "" : "s"} · ${messages} message${messages === 1 ? "" : "s"}; no code graph, so no linked files`
-                : `${linkedFiles} linked file${linkedFiles === 1 ? "" : "s"} · ${sessions} session${sessions === 1 ? "" : "s"} · ${messages} message${messages === 1 ? "" : "s"}${
-                    graph.hidden > 0 ? ` · ${graph.hidden} older on linked files not shown` : ""
-                  }`}
+              ? `${fileNodes.length} file${fileNodes.length === 1 ? "" : "s"} · ${sessions} session${sessions === 1 ? "" : "s"} · ${messages} message${messages === 1 ? "" : "s"}`
+              : `${sessions} session${sessions === 1 ? "" : "s"} · ${messages} message${messages === 1 ? "" : "s"}`}
           </span>
         </div>
         {!inPlace ? (
@@ -429,8 +416,6 @@ export function FileGraphView({
                   const a = at.get(edge.from);
                   const b = at.get(edge.to);
                   if (a === undefined || b === undefined) return null;
-                  const core =
-                    edge.kind === "import" && (edge.from === current || edge.to === current);
                   const on =
                     activeId !== null &&
                     (edge.from === activeId ||
@@ -440,7 +425,7 @@ export function FileGraphView({
                   return (
                     <line
                       key={`${edge.from}>${edge.to}`}
-                      className={`fg-edge fg-${edge.kind}${core ? " is-core" : ""}${direct ? " is-direct" : ""}${on ? " is-on" : ""}`}
+                      className={`fg-edge fg-${edge.kind}${direct ? " is-direct" : ""}${on ? " is-on" : ""}`}
                       style={
                         edge.kind === "share"
                           ? { strokeWidth: Math.min(4, 0.8 + (edge.weight ?? 1) * 0.6) }
@@ -477,9 +462,7 @@ export function FileGraphView({
                   >
                     <title>
                       {node.kind === "file"
-                        ? `${node.id} · ${node.count} message${node.count === 1 ? "" : "s"}${
-                            node.role === "focus" ? "" : ` · ${node.role}`
-                          }`
+                        ? `${node.id} · ${node.count} message${node.count === 1 ? "" : "s"}`
                         : node.kind === "commit"
                           ? `commit ${node.commits?.[0] ?? ""}`
                           : node.kind === "session" || node.kind === "branch"
@@ -584,16 +567,10 @@ export function FileGraphView({
               landed a commit
             </span>
             {showFiles ? (
-              <>
-                <span>
-                  <i className="lg-file" />
-                  file
-                </span>
-                <span>
-                  <i className="lg-import" />
-                  imports
-                </span>
-              </>
+              <span>
+                <i className="lg-file" />
+                file
+              </span>
             ) : (
               <span>
                 <i className="lg-import" />

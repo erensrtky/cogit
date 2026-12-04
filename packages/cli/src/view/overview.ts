@@ -67,7 +67,7 @@ export function projectOverview(model: LineageViewModel): ProjectOverview {
     days.set(day, count);
   }
   overview.days = [...days.values()];
-  overview.files = graphFiles(model.files ?? [], model.codeFiles)
+  overview.files = graphFiles(model.files ?? [])
     .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
     .slice(0, PROJECT_FILES)
     .map((file) => ({ path: file.path, count: file.count }));

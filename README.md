@@ -47,7 +47,6 @@ cogit isn't:
 
 - **Agent memory** (OpenViking, Mem0): that helps your agent recall what you talked about.
 - **A token saver** (RTK, Headroom): that sends the model less.
-- **A code map** (graphify): that shows how a codebase fits together.
 - **An orchestrator** (Herdr, Conductor): that runs many agents at once.
 - **A planning framework** (BMAD, Spec Kit): that decides what to build next.
 - **An AI review bot** (CodeRabbit, Greptile): that comments on whether a diff looks right.

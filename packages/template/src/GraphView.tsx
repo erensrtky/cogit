@@ -421,32 +421,20 @@ function Flow({
   );
   // The files and outline views share the left column; only one shows.
   const [showFiles, setShowFiles] = useState(memory.panel === "files");
-  // The Graph view (file and import links) instead of the git view, and its focus file.
+  // The Graph view (files and the messages that touched them) instead of the git view, and its focus file.
   // A map left on the old Home view opens on the git view.
   const [layout, setLayout] = useState<"git" | "graph" | "pr">(
     memory.layout === "graph" || memory.layout === "pr" ? memory.layout : "git",
   );
   const [graphFocus, setGraphFocus] = useState<string | null>(memory.graphFocus ?? null);
-  // The Graph view's files (code only) and the one it is drawn around; the
-  // Files panel picks it there, marking the files linked to it.
-  const graphList = useMemo(
-    () => graphFiles(model.files ?? [], model.codeFiles),
-    [model.files, model.codeFiles],
-  );
+  // The Graph view's files (noise left out by name) and the one it is drawn
+  // around; the Files panel picks it there.
+  const graphList = useMemo(() => graphFiles(model.files ?? []), [model.files]);
   // No file picked: the whole project.
   const graphCurrent =
     graphFocus !== null && graphList.some((file) => file.path === graphFocus)
       ? graphFocus
       : undefined;
-  const graphLinked = useMemo(
-    () =>
-      new Set(
-        (model.fileLinks ?? []).flatMap((link) =>
-          link.from === graphCurrent ? [link.to] : link.to === graphCurrent ? [link.from] : [],
-        ),
-      ),
-    [model.fileLinks, graphCurrent],
-  );
   // In the git view the picked file fades the work that did not touch it,
   // while the Files panel that picked it is open.
   const touched = useMemo(
@@ -921,7 +909,7 @@ function Flow({
             <button
               type="button"
               aria-pressed={layout === "graph"}
-              title="One file, the files it imports or is imported by, and the messages that touched them"
+              title="One file and the messages that touched it"
               onClick={() => {
                 // The graph is drawn around a file, so the Files panel opens to pick it.
                 setLayout("graph");
@@ -1075,7 +1063,6 @@ function Flow({
               }
               pick={{
                 current: graphCurrent,
-                linked: graphLinked,
                 onPick: setGraphFocus,
                 hint:
                   layout === "graph"
@@ -1111,8 +1098,6 @@ function Flow({
             ) : layout === "graph" ? (
               <FileGraphView
                 files={model.files}
-                codeFiles={model.codeFiles}
-                links={model.fileLinks}
                 memoryKey={model.project.path}
                 focus={graphCurrent ?? null}
                 active={

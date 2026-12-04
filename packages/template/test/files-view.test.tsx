@@ -94,13 +94,12 @@ describe("FilesView", () => {
     expect(render({ files: [] })).not.toContain('placeholder="Find a file"');
   });
 
-  it("marks the Graph view's file in focus and the files linked to it", () => {
+  it("marks the Graph view's file in focus", () => {
     const other = { ...file, path: "packages/template/src/graph.ts" };
     const html = render({
       files: [file, other],
       pick: {
         current: file.path,
-        linked: new Set([other.path]),
         onPick: () => {},
         hint: "draw the graph around it",
       },
@@ -110,12 +109,12 @@ describe("FilesView", () => {
     expect(html).toContain(">All files</span>");
     expect(
       render({
-        pick: { current: undefined, linked: new Set(), onPick: () => {}, hint: "" },
+        pick: { current: undefined, onPick: () => {}, hint: "" },
       }),
     ).toContain('file-row file-row-all is-picked" aria-current="true"');
 
     expect(html).toContain(
-      'file-row is-linked" title="packages/template/src/graph.ts · linked to the file in focus · draw the graph around it"',
+      'file-row" title="packages/template/src/graph.ts · draw the graph around it"',
     );
   });
 });
