@@ -1,15 +1,11 @@
 /**
  * The Graph view's model and layout, pure so the tests need no browser. One
- * file is in focus; around it sit the recorded files it imports or is imported
- * by (from the code graph), and the messages that touched any of them hang off
- * the files they touched. The layout is a small force simulation with no
+ * file is in focus, or none for the whole project, and the messages that
+ * touched the shown files hang off the files they touched. The layout is a small force simulation with no
  * randomness, so the same record always draws the same picture.
  */
 import { graphFiles } from "../../cli/src/view/code-files.js";
-import type { ViewFile, ViewFileHit, ViewFileLink } from "../../cli/src/view/model.js";
-
-/** Messages shown per linked file; the focus file shows all of its own. */
-export const LINKED_MESSAGES = 6;
+import type { ViewFile, ViewFileHit } from "../../cli/src/view/model.js";
 
 export type GraphNodeKind = "file" | "session" | "branch" | "message" | "commit";
 
@@ -21,7 +17,7 @@ export interface GraphNode {
   y: number;
   r: number;
   /** Files: the focus or how it relates to it. */
-  role?: "focus" | "imports" | "imported-by";
+  role?: "focus";
   /** Files: messages that touched it in the whole record. */
   count?: number;
   /** Messages: the hit it came from. */
@@ -50,12 +46,12 @@ export interface GraphEdge {
   from: string;
   to: string;
   /**
-   * `import` between two files, `touch` from a message to a file, `share`
+   * `touch` from a message to a file, `share`
    * between two messages that touched the same files, `landed` from a message
    * to a commit it made, `changed` from a commit to a file it changed, `part`
    * from an opened session or branch to what it holds.
    */
-  kind: "import" | "touch" | "share" | "landed" | "changed" | "part";
+  kind: "touch" | "share" | "landed" | "changed" | "part";
   /** `share`: how many files the two messages have in common. */
   weight?: number;
 }
@@ -63,87 +59,45 @@ export interface GraphEdge {
 export interface FileGraph {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  /** Messages left out because a linked file had more than {@link LINKED_MESSAGES}. */
-  hidden: number;
-}
-
-/** Test files would crowd every source file's picture, so they only show when in focus. */
-export function isTestPath(path: string): boolean {
-  return /(^|\/)(test|tests|__tests__)\//.test(path) || /\.(test|spec)\.[a-z]+$/.test(path);
 }
 
 export { graphFiles, isNoiseFile } from "../../cli/src/view/code-files.js";
 
 const messageId = (hit: ViewFileHit): string => `${hit.sessionId}:${hit.messageId}`;
 
-/** The focus file, its linked files and their messages, before layout. */
-export function buildFileGraph(
-  files: readonly ViewFile[],
-  links: readonly ViewFileLink[] | undefined,
-  focus: string,
-): FileGraph {
-  const byPath = new Map(files.map((file) => [file.path, file]));
-  const focused = byPath.get(focus);
-  if (focused === undefined) return { nodes: [], edges: [], hidden: 0 };
+/** The focus file and every message that touched it, before layout. */
+export function buildFileGraph(files: readonly ViewFile[], focus: string): FileGraph {
+  const focused = files.find((file) => file.path === focus);
+  if (focused === undefined) return { nodes: [], edges: [] };
 
-  const role = new Map<string, NonNullable<GraphNode["role"]>>([[focus, "focus"]]);
-  const keep = (path: string) => !isTestPath(path) || isTestPath(focus);
-  for (const link of links ?? []) {
-    if (link.from === focus && keep(link.to) && !role.has(link.to)) role.set(link.to, "imports");
-    if (link.to === focus && keep(link.from) && !role.has(link.from))
-      role.set(link.from, "imported-by");
-  }
-  const shown = [...role.keys()].filter((path) => byPath.has(path));
-  const inView = new Set(shown);
-
-  const nodes: GraphNode[] = shown.map((path) => {
-    const count = byPath.get(path)?.count ?? 0;
-    return {
-      id: path,
-      kind: "file",
-      x: 0,
-      y: 0,
-      r: 8 + Math.sqrt(count) * 3.5,
-      role: role.get(path) ?? "focus",
-      count,
-    };
-  });
-  const edges: GraphEdge[] = (links ?? [])
-    .filter((link) => inView.has(link.from) && inView.has(link.to))
-    .map((link) => ({ from: link.from, to: link.to, kind: "import" as const }));
-
+  const file: GraphNode = {
+    id: focus,
+    kind: "file",
+    x: 0,
+    y: 0,
+    r: 8 + Math.sqrt(focused.count) * 3.5,
+    role: "focus",
+    count: focused.count,
+  };
+  const edges: GraphEdge[] = [];
   const messages = new Map<string, GraphNode>();
-  let hidden = 0;
-  for (const path of shown) {
-    const hits = byPath.get(path)?.hits ?? [];
-    const limit = path === focus ? hits.length : LINKED_MESSAGES;
-    hidden += Math.max(0, hits.length - limit);
-    for (const hit of hits.slice(0, limit)) {
-      const id = messageId(hit);
-      if (!messages.has(id))
-        messages.set(id, { id, kind: "message", x: 0, y: 0, r: 5, hit, direct: false });
-      edges.push({ from: id, to: path, kind: "touch" });
-    }
-  }
-  // A message also links to every shown file it touched, even past a file's
-  // limit, and both sides learn the commits that joined them.
-  const fileNode = new Map(nodes.map((node) => [node.id, node]));
+  // Both sides learn the commits that joined them.
   const add = (node: GraphNode, hashes: readonly string[]) => {
     if (hashes.length > 0) node.commits = [...new Set([...(node.commits ?? []), ...hashes])];
   };
-  for (const path of shown)
-    for (const hit of byPath.get(path)?.hits ?? []) {
-      const id = messageId(hit);
-      const message = messages.get(id);
-      if (message === undefined) continue;
-      if (path === focus) message.direct = true;
-      if (!edges.some((edge) => edge.from === id && edge.to === path))
-        edges.push({ from: id, to: path, kind: "touch" });
-      const short = hit.commits.map((hash) => hash.slice(0, 7));
-      add(message, short);
-      add(fileNode.get(path) as GraphNode, short);
+  for (const hit of focused.hits) {
+    const id = messageId(hit);
+    let message = messages.get(id);
+    if (message === undefined) {
+      message = { id, kind: "message", x: 0, y: 0, r: 5, hit, direct: true };
+      messages.set(id, message);
+      edges.push({ from: id, to: focus, kind: "touch" });
     }
-  return { nodes: [...nodes, ...messages.values()], edges, hidden };
+    const short = hit.commits.map((hash) => hash.slice(0, 7));
+    add(message, short);
+    add(file, short);
+  }
+  return { nodes: [file, ...messages.values()], edges };
 }
 
 /** Files the whole-project picture draws when the files are shown: the most discussed. */
@@ -151,13 +105,10 @@ export const PROJECT_FILES = 25;
 
 /**
  * The whole project, with no file in focus: every message that touched one of
- * `files` (code files), tied to the files it touched, and the import links
- * among them. The onion then starts from all the sessions.
+ * `files`, tied to the files it touched. The onion then starts from all the
+ * sessions.
  */
-export function buildProjectGraph(
-  files: readonly ViewFile[],
-  links: readonly ViewFileLink[] | undefined,
-): FileGraph {
+export function buildProjectGraph(files: readonly ViewFile[]): FileGraph {
   const nodes: GraphNode[] = files.map((file) => ({
     id: file.path,
     kind: "file",
@@ -167,9 +118,7 @@ export function buildProjectGraph(
     count: file.count,
   }));
   const fileNode = new Map(nodes.map((node) => [node.id, node]));
-  const edges: GraphEdge[] = (links ?? [])
-    .filter((link) => fileNode.has(link.from) && fileNode.has(link.to))
-    .map((link) => ({ from: link.from, to: link.to, kind: "import" as const }));
+  const edges: GraphEdge[] = [];
   const messages = new Map<string, GraphNode>();
   for (const file of files)
     for (const hit of file.hits) {
@@ -183,7 +132,7 @@ export function buildProjectGraph(
       const node = fileNode.get(file.path) as GraphNode;
       node.commits = [...new Set([...(node.commits ?? []), ...short])];
     }
-  return { nodes: [...nodes, ...messages.values()], edges, hidden: 0 };
+  return { nodes: [...nodes, ...messages.values()], edges };
 }
 
 /**
@@ -210,7 +159,6 @@ export function withCommits(graph: FileGraph): FileGraph {
   return {
     nodes: [...graph.nodes, ...commits.values()],
     edges: [...graph.edges, ...edges],
-    hidden: graph.hidden,
   };
 }
 
@@ -251,9 +199,9 @@ export const NO_BRANCH = "Before any branch";
  * for less the more parts touched it (`ln((n + 1) / parts touching it)`), so a
  * file everything touches links nothing and a rare one links strongly; the
  * focus file never counts. Each part keeps its {@link SHARED_LINKS} strongest
- * links. With `withFiles` the files, their imports and which part touched
- * which are drawn instead: the focus and its linked files, or with no focus
- * the {@link PROJECT_FILES} most discussed.
+ * links. With `withFiles` the files and which part touched which are drawn
+ * instead: the focus file, or with no focus the {@link PROJECT_FILES} most
+ * discussed.
  */
 export function onionGraph(
   full: FileGraph,
@@ -404,8 +352,7 @@ export function onionGraph(
       kept.set(`${from}|${to}`, { from, to, kind: "share", weight });
     }
 
-  if (!withFiles)
-    return { nodes: [...hubs, ...parts], edges: [...edges, ...kept.values()], hidden: full.hidden };
+  if (!withFiles) return { nodes: [...hubs, ...parts], edges: [...edges, ...kept.values()] };
   const fileNodes = full.nodes.filter((node) => node.kind === "file");
   const shownFiles =
     focus === undefined
@@ -414,16 +361,13 @@ export function onionGraph(
           .slice(0, PROJECT_FILES)
       : fileNodes;
   const drawn = new Set(shownFiles.map((node) => node.id));
-  const fileEdges: GraphEdge[] = full.edges.filter(
-    (edge) => edge.kind === "import" && drawn.has(edge.from) && drawn.has(edge.to),
-  );
+  const fileEdges: GraphEdge[] = [];
   for (const part of parts)
     for (const file of reach.get(part.id) ?? [])
       if (drawn.has(file)) fileEdges.push({ from: part.id, to: file, kind: "touch" });
   return {
     nodes: [...shownFiles, ...hubs, ...parts],
     edges: [...fileEdges, ...edges],
-    hidden: full.hidden,
   };
 }
 
@@ -524,7 +468,7 @@ function quadtree(xs: number[], ys: number[], qs: number[]): Cell {
 }
 
 /**
- * Places the nodes: the focus at the origin, the linked files on a ring, the
+ * Places the nodes: the focus at the origin, the other files on a ring, the
  * messages near the files they touched, then settles them with a force
  * simulation (repulsion, springs, collision) like d3-force's, with no
  * randomness. Returns new nodes; the input is left as it is.
@@ -833,11 +777,10 @@ export interface RelatedBranch {
  */
 export function relatedBranches(
   files: readonly ViewFile[],
-  codeFiles: readonly string[] | undefined,
   sessionId: string,
   messageId: string,
 ): RelatedBranch[] {
-  const code = graphFiles(files, codeFiles);
+  const code = graphFiles(files);
   const own = code.filter((file) =>
     file.hits.some((hit) => hit.sessionId === sessionId && hit.messageId === messageId),
   );

@@ -387,7 +387,7 @@ function RelatedSection({
   node: NodeDetail;
   onNavigate: ((target: OutlineTarget) => void) | undefined;
 }) {
-  const related = relatedBranches(model.files ?? [], model.codeFiles, node.sessionId, node.nodeId);
+  const related = relatedBranches(model.files ?? [], node.sessionId, node.nodeId);
   if (related.length === 0) return null;
   return (
     <details className="fold related">

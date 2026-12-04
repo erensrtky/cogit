@@ -342,18 +342,6 @@ export interface LineageViewModel {
    */
   files?: ViewFile[];
   /**
-   * Which of those files imports which (`from` imports `to`), read from the
-   * project's code graph at build time for the Graph view. Absent when the
-   * project has no graph.
-   */
-  fileLinks?: ViewFileLink[];
-  /**
-   * The recorded files the code graph has as code: what the Graph view lists.
-   * Absent when the project has no graph; the view then leaves out config,
-   * lockfiles and build folders by name.
-   */
-  codeFiles?: string[];
-  /**
    * The checked-out branch as a pull request, for the map's Pull request view:
    * what `cogit pr` prints for it, built at the same time. Absent outside git,
    * before the first commit, or when no merge target was found.
@@ -498,12 +486,6 @@ export interface ViewFileHit {
   /** The branch the message sits in, when a branch summary starts at or before it. */
   branch?: string;
   commits: string[];
-}
-
-/** One recorded file importing another, both project-relative. */
-export interface ViewFileLink {
-  from: string;
-  to: string;
 }
 
 /** A file recorded messages touched, most recently touched first. */

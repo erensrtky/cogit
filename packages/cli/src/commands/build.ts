@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import {
@@ -16,7 +16,6 @@ import {
   readCommitSubjects,
   refreshCogitGitignore,
 } from "../git.js";
-import { defaultGraphEngine } from "../graph/index.js";
 import { CliError, type Io } from "../io.js";
 import {
   hashTurns,
@@ -299,6 +298,18 @@ async function commitInfo(root: string, sessions: Session[]): Promise<CommitInfo
  * then refreshes the global panel. One unreadable session is a warning, never a
  * failed build; an unwritable global directory only skips the panel.
  */
+/**
+ * Older versions kept the code graph's file links here; nothing reads them
+ * now. A file that will not go is a warning: cleanup must never fail the map.
+ */
+async function removeGraphIndex(path: string, io: Io): Promise<void> {
+  try {
+    await rm(path, { force: true });
+  } catch (err) {
+    io.warn(`could not remove ${path}: ${(err as Error).message}`);
+  }
+}
+
 export async function buildProject(opts: BuildOptions): Promise<LineageViewModel> {
   const { io } = opts;
   const { root } = await resolveProjectRoot(opts.dir);
@@ -328,6 +339,7 @@ export async function buildProject(opts: BuildOptions): Promise<LineageViewModel
     io.warn(`could not read the project list: ${(err as Error).message}`);
   }
   const switcher = switcherEntries(panelData.projects, root);
+  await removeGraphIndex(paths.graphIndex, io);
 
   // The Stop hook skips a turn while this lock is held, and a second build waits
   // for the first instead of interleaving reads and writes of the same files.
@@ -395,15 +407,6 @@ export async function buildProject(opts: BuildOptions): Promise<LineageViewModel
       // The files view (8.15) unions each message's own files with the files of
       // its commits, so a message the agent listed no paths for still lands.
       built.files = buildFileHistory(modelSessions(built), commits.files);
-      // The Graph view links those files by their imports when there is a code graph.
-      const code = await defaultGraphEngine().codeLinks(
-        root,
-        built.files.map((file) => file.path),
-      );
-      if (code !== undefined) {
-        built.codeFiles = code.files;
-        built.fileLinks = code.links;
-      }
       // The Pull request view: this branch as `cogit pr` describes it.
       const pullRequest = await branchPullRequest(root, withThoughts, io.env);
       if (pullRequest !== undefined) built.pullRequest = pullRequest;

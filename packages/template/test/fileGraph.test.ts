@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ViewFile, ViewFileHit, ViewFileLink } from "../../cli/src/view/model.js";
+import type { ViewFile, ViewFileHit } from "../../cli/src/view/model.js";
 import {
   branchKey,
   buildFileGraph,
@@ -10,8 +10,6 @@ import {
   graphBounds,
   graphFiles,
   isNoiseFile,
-  isTestPath,
-  LINKED_MESSAGES,
   layoutFileGraph,
   NO_BRANCH,
   nodeTowards,
@@ -45,65 +43,23 @@ const files: ViewFile[] = [
   file("src/far.ts", [hit("m5")]),
   file("test/thought.test.ts", [hit("m6")]),
 ];
-const links: ViewFileLink[] = [
-  { from: "src/thought.ts", to: "src/git.ts" },
-  { from: "src/pr.ts", to: "src/thought.ts" },
-  { from: "src/pr.ts", to: "src/git.ts" },
-  { from: "test/thought.test.ts", to: "src/thought.ts" },
-];
-
 describe("the Graph view's model", () => {
-  it("puts the focus with the files it imports and is imported by, and their messages", () => {
-    const graph = buildFileGraph(files, links, "src/thought.ts");
-    const fileNodes = graph.nodes.filter((node) => node.kind === "file");
-    expect(fileNodes.map((node) => [node.id, node.role])).toEqual([
-      ["src/thought.ts", "focus"],
-      ["src/git.ts", "imports"],
-      ["src/pr.ts", "imported-by"],
+  it("puts the focus file with every message that touched it, and no other file", () => {
+    const graph = buildFileGraph(files, "src/thought.ts");
+    expect(
+      graph.nodes.filter((node) => node.kind === "file").map((node) => [node.id, node.role]),
+    ).toEqual([["src/thought.ts", "focus"]]);
+    const messages = graph.nodes.filter((node) => node.kind === "message");
+    expect(messages.map((node) => node.id)).toEqual(["s1:m1", "s1:m2"]);
+    expect(messages.every((node) => node.direct)).toBe(true);
+    expect(graph.edges.map((edge) => [edge.from, edge.to, edge.kind])).toEqual([
+      ["s1:m1", "src/thought.ts", "touch"],
+      ["s1:m2", "src/thought.ts", "touch"],
     ]);
-    const messages = graph.nodes.filter((node) => node.kind === "message").map((node) => node.id);
-    expect(messages).toEqual(["s1:m1", "s1:m2", "s1:m3", "s1:m4"]);
-    // m2 touched both the focus and git.ts: one node, two edges, marked direct.
-    const m2 = graph.nodes.find((node) => node.id === "s1:m2");
-    expect(m2?.direct).toBe(true);
-    expect(graph.edges.filter((edge) => edge.from === "s1:m2").map((edge) => edge.to)).toEqual([
-      "src/thought.ts",
-      "src/git.ts",
-    ]);
-    // Imports among the shown files, the focus's and the neighbours' own.
-    expect(graph.edges.filter((edge) => edge.kind === "import")).toHaveLength(3);
   });
 
-  it("leaves test files out unless one is in focus", () => {
-    expect(isTestPath("test/thought.test.ts")).toBe(true);
-    expect(isTestPath("src/__tests__/a.ts")).toBe(true);
-    expect(isTestPath("src/a.spec.tsx")).toBe(true);
-    expect(isTestPath("src/testing.ts")).toBe(false);
-    const ids = buildFileGraph(files, links, "src/thought.ts").nodes.map((node) => node.id);
-    expect(ids).not.toContain("test/thought.test.ts");
-    const fromTest = buildFileGraph(files, links, "test/thought.test.ts");
-    expect(fromTest.nodes.map((node) => node.id)).toContain("src/thought.ts");
-  });
-
-  it("shows the focus file alone when there is no code graph, or nothing for an unknown file", () => {
-    const alone = buildFileGraph(files, undefined, "src/git.ts");
-    expect(alone.nodes.map((node) => node.id)).toEqual(["src/git.ts", "s1:m2", "s1:m3"]);
-    expect(buildFileGraph(files, links, "src/nowhere.ts")).toEqual({
-      nodes: [],
-      edges: [],
-      hidden: 0,
-    });
-  });
-
-  it("caps a linked file's messages and counts the rest", () => {
-    const many = Array.from({ length: LINKED_MESSAGES + 3 }, (_, i) => hit(`n${i}`));
-    const graph = buildFileGraph(
-      [file("a.ts", [hit("m1")]), file("b.ts", many)],
-      [{ from: "a.ts", to: "b.ts" }],
-      "a.ts",
-    );
-    expect(graph.hidden).toBe(3);
-    expect(graph.nodes.filter((node) => node.kind === "message")).toHaveLength(1 + LINKED_MESSAGES);
+  it("draws nothing for an unknown file", () => {
+    expect(buildFileGraph(files, "src/nowhere.ts")).toEqual({ nodes: [], edges: [] });
   });
 });
 
@@ -114,11 +70,7 @@ describe("which files the Graph view offers", () => {
     file("CHANGELOG.md", [hit("m3")]),
   ];
 
-  it("keeps only the files the code graph has as code", () => {
-    expect(graphFiles(recorded, ["src/a.ts"]).map((f) => f.path)).toEqual(["src/a.ts"]);
-  });
-
-  it("leaves out config, lockfiles, dotfiles and build folders by name without a graph", () => {
+  it("leaves out config, lockfiles, dotfiles and build folders by name", () => {
     for (const path of [
       "package.json",
       "pnpm-lock.yaml",
@@ -134,15 +86,12 @@ describe("which files the Graph view offers", () => {
       expect(isNoiseFile(path), path).toBe(true);
     for (const path of ["src/a.ts", "CHANGELOG.md", "scripts/build.mjs"])
       expect(isNoiseFile(path), path).toBe(false);
-    expect(graphFiles(recorded, undefined).map((f) => f.path)).toEqual([
-      "src/a.ts",
-      "CHANGELOG.md",
-    ]);
+    expect(graphFiles(recorded).map((f) => f.path)).toEqual(["src/a.ts", "CHANGELOG.md"]);
   });
 });
 
 describe("the Graph view's layout", () => {
-  const graph = buildFileGraph(files, links, "src/thought.ts");
+  const graph = buildFileGraph(files, "src/thought.ts");
 
   it("keeps the focus at the centre and draws the same picture every time", () => {
     const first = layoutFileGraph(graph);
@@ -159,7 +108,7 @@ describe("the Graph view's layout", () => {
 
   it("keeps what was drawn in place when a layer is turned on or off", () => {
     // Sessions around files, then the same picture with each session's commits.
-    const base: FileGraph = { nodes: [], edges: [], hidden: 0 };
+    const base: FileGraph = { nodes: [], edges: [] };
     for (let f = 0; f < 4; f += 1) base.nodes.push({ id: `f${f}`, kind: "file", x: 0, y: 0, r: 6 });
     for (let s = 0; s < 12; s += 1) {
       base.nodes.push({ id: `s${s}`, kind: "session", x: 0, y: 0, r: 8 });
@@ -204,7 +153,7 @@ describe("the Graph view's layout", () => {
         edges.push({ from: `s${s}`, to: `s${s}c${c}`, kind: "landed" });
       }
     }
-    const laid = layoutFileGraph({ nodes, edges, hidden: 0 });
+    const laid = layoutFileGraph({ nodes, edges });
     for (const node of laid) expect(Number.isFinite(node.x) && Number.isFinite(node.y)).toBe(true);
     let overlaps = 0;
     for (let i = 0; i < laid.length; i += 1)
@@ -242,28 +191,25 @@ describe("the onion: sessions, branches, messages", () => {
     ...(branch === undefined ? {} : { branch }),
   });
   const recorded = [
-    file("src/focus.ts", [inSession("m1", "s1", "Alpha"), inSession("m2", "s2")]),
+    file("src/focus.ts", [
+      inSession("m1", "s1", "Alpha"),
+      inSession("m2", "s2"),
+      inSession("m3", "s1", "Beta"),
+      inSession("m4", "s2"),
+    ]),
     file("src/side.ts", [inSession("m3", "s1", "Beta"), inSession("m4", "s2")]),
-    file("src/other.ts", [inSession("m3", "s1", "Beta"), inSession("m4", "s2")]),
   ];
-  const links = [
-    { from: "src/focus.ts", to: "src/side.ts" },
-    { from: "src/focus.ts", to: "src/other.ts" },
-  ];
-  const full = buildFileGraph(recorded, links, "src/focus.ts");
+  const full = buildFileGraph(recorded, "src/focus.ts");
 
-  it("opens on the sessions, linked by the files they share besides the focus", () => {
+  it("opens on the sessions, with no file but the focus to link them", () => {
     const graph = onionGraph(full, "src/focus.ts", closed, false);
     expect(graph.nodes.map((node) => [node.id, node.kind, node.label, node.members])).toEqual([
       ["session:s1", "session", "Session s1", ["s1:m1", "s1:m3"]],
       ["session:s2", "session", "Session s2", ["s2:m2", "s2:m4"]],
     ]);
     expect(graph.nodes.every((node) => node.direct)).toBe(true);
-    // Both touched side.ts and other.ts, each touched by both of the two
-    // sessions: ln(3/2) apiece.
-    expect(graph.edges).toEqual([
-      { from: "session:s1", to: "session:s2", kind: "share", weight: 0.81 },
-    ]);
+    // They also share side.ts, but only the focus is drawn and it never counts.
+    expect(graph.edges).toEqual([]);
   });
 
   it("peels an opened session into its branches, and a branch into its messages", () => {
@@ -309,27 +255,22 @@ describe("the onion: sessions, branches, messages", () => {
     expect(s2.nodes.find((node) => node.id === "branch:s2|")?.label).toBe("Before any branch");
   });
 
-  it("draws the files and which part touched which when asked", () => {
+  it("draws the focus file and which part touched it when asked", () => {
     const graph = onionGraph(full, "src/focus.ts", closed, true);
-    expect(graph.nodes.filter((node) => node.kind === "file")).toHaveLength(3);
+    expect(graph.nodes.filter((node) => node.kind === "file").map((node) => node.id)).toEqual([
+      "src/focus.ts",
+    ]);
     expect(graph.edges.filter((edge) => edge.kind === "share")).toEqual([]);
-    expect(
-      graph.edges.filter((edge) => edge.kind === "touch" && edge.from === "session:s1"),
-    ).toEqual([
+    expect(graph.edges.filter((edge) => edge.kind === "touch")).toEqual([
       { from: "session:s1", to: "src/focus.ts", kind: "touch" },
-      { from: "session:s1", to: "src/side.ts", kind: "touch" },
-      { from: "session:s1", to: "src/other.ts", kind: "touch" },
+      { from: "session:s2", to: "src/focus.ts", kind: "touch" },
     ]);
   });
 
   it("keeps each part's strongest links only", () => {
     const many = ["a", "b", "c", "d", "e"].map((id) => hit(id, id));
-    const crowd = buildFileGraph(
-      [file("f.ts", [hit("z", "z")]), file("x.ts", many)],
-      [{ from: "f.ts", to: "x.ts" }],
-      "f.ts",
-    );
-    const graph = onionGraph(crowd, "f.ts", closed, false);
+    const crowd = buildProjectGraph([file("f.ts", [hit("z", "z")]), file("x.ts", many)]);
+    const graph = onionGraph(crowd, undefined, closed, false);
     // Ten session pairs share x.ts; each keeps three, so one pair (d–e) drops.
     expect(graph.edges).toHaveLength(9);
     expect(graph.edges.some((edge) => edge.from === "session:d" && edge.to === "session:e")).toBe(
@@ -363,16 +304,15 @@ describe("going inside the onion, and the whole project", () => {
     file("src/b.ts", [inSession("m2", "s1", "Beta"), inSession("m3", "s2")]),
     file("src/rare.ts", [inSession("m1", "s1", "Alpha"), inSession("m4", "s3")]),
   ];
-  const project = buildProjectGraph(recorded, [{ from: "src/a.ts", to: "src/b.ts" }]);
+  const project = buildProjectGraph(recorded);
 
-  it("draws every code file's messages with no file in focus", () => {
+  it("draws every file's messages with no file in focus", () => {
     expect(project.nodes.filter((node) => node.kind === "file").map((node) => node.id)).toEqual([
       "src/a.ts",
       "src/b.ts",
       "src/rare.ts",
     ]);
     expect(project.nodes.filter((node) => node.kind === "message")).toHaveLength(4);
-    expect(project.edges.filter((edge) => edge.kind === "import")).toHaveLength(1);
     const graph = onionGraph(project, undefined, {}, false);
     expect(graph.nodes.map((node) => node.id)).toEqual(["session:s1", "session:s2", "session:s3"]);
     expect(graph.nodes.some((node) => node.direct)).toBe(false);
@@ -411,7 +351,7 @@ describe("going inside the onion, and the whole project", () => {
       inSession("z1", "z"),
     ]);
     const rare = file("src/rare.ts", [inSession("x2", "x"), inSession("y2", "y")]);
-    const graph = onionGraph(buildProjectGraph([common, rare], []), undefined, {}, false);
+    const graph = onionGraph(buildProjectGraph([common, rare]), undefined, {}, false);
     const weight = (a: string, b: string) =>
       graph.edges.find((edge) => edge.from === `session:${a}` && edge.to === `session:${b}`)
         ?.weight;
@@ -424,7 +364,7 @@ describe("going inside the onion, and the whole project", () => {
     const many = Array.from({ length: PROJECT_FILES + 5 }, (_, i) =>
       file(`src/f${String(i).padStart(2, "0")}.ts`, [inSession(`m${i}`, "s1")]),
     );
-    const graph = onionGraph(buildProjectGraph(many, []), undefined, {}, true);
+    const graph = onionGraph(buildProjectGraph(many), undefined, {}, true);
     expect(graph.nodes.filter((node) => node.kind === "file")).toHaveLength(PROJECT_FILES);
   });
 });
@@ -435,7 +375,7 @@ describe("the commits layer", () => {
     file("src/a.ts", [landed("m1", ["aaaaaaa1234"]), landed("m2", [])]),
     file("src/b.ts", [landed("m1", ["aaaaaaa1234", "bbbbbbb"])]),
   ];
-  const full = buildFileGraph(recorded, [{ from: "src/a.ts", to: "src/b.ts" }], "src/a.ts");
+  const full = buildProjectGraph(recorded);
 
   it("knows which thoughts landed which commits, and which files they changed", () => {
     const m1 = full.nodes.find((node) => node.id === "s1:m1");
@@ -463,7 +403,7 @@ describe("the commits layer", () => {
       { from: "commit:bbbbbbb", to: "src/b.ts", kind: "changed" },
     ]);
     // Without the files drawn there is nothing for a commit to point at but its thought.
-    const thoughts = withCommits(onionGraph(full, "src/a.ts", {}, false));
+    const thoughts = withCommits(onionGraph(full, undefined, {}, false));
     expect(thoughts.edges.some((edge) => edge.kind === "changed")).toBe(false);
     // Laid out beside their thought, the same every time.
     const nodes = layoutFileGraph(graph);
@@ -485,7 +425,7 @@ describe("the layout under load", () => {
       ),
     ).filter((entry) => entry.hits.length > 0);
     const quiet = file("src/quiet.ts", [hit("q", "quiet")]);
-    const project = buildProjectGraph([...busy, quiet], []);
+    const project = buildProjectGraph([...busy, quiet]);
     for (const view of [
       {},
       { peeled: { sessions: new Set<string>(), branches: new Set<string>() } },
@@ -507,7 +447,7 @@ describe("the layout under load", () => {
     const busy = Array.from({ length: PROJECT_FILES + 5 }, (_, f) =>
       file(`src/f${f}.ts`, [hit(`a${f}`, `s${f % 8}`), hit(`b${f}`, `s${(f + 3) % 8}`)]),
     );
-    const project = buildProjectGraph([...busy, file("src/alone.ts", [hit("z", "z")])], []);
+    const project = buildProjectGraph([...busy, file("src/alone.ts", [hit("z", "z")])]);
     const nodes = layoutFileGraph(onionGraph(project, undefined, {}, true));
     const nearest = nodes.map((node) =>
       Math.min(
@@ -541,7 +481,7 @@ describe("relatedBranches", () => {
   ];
 
   it("names other branches by the rare files they share, strongest first", () => {
-    const related = relatedBranches(project, undefined, "s1", "m1");
+    const related = relatedBranches(project, "s1", "m1");
     expect(related.map((entry) => [entry.sessionId, entry.branch])).toEqual([
       ["s2", "Fix"],
       ["s3", "Common"],
@@ -561,12 +501,12 @@ describe("relatedBranches", () => {
       file("src/a.ts", [me, deep, rareOther]),
       file("src/b.ts", [me, deep]),
     ];
-    expect(relatedBranches(withDeep, undefined, "s1", "m1")[0]?.hit.messageId).toBe("m9");
+    expect(relatedBranches(withDeep, "s1", "m1")[0]?.hit.messageId).toBe("m9");
   });
 
-  it("follows the code graph's files and is empty for a message with none", () => {
-    expect(relatedBranches(project, ["src/mine.ts"], "s1", "m1")).toEqual([]);
-    expect(relatedBranches(project, undefined, "s9", "m1")).toEqual([]);
+  it("is empty for a message with no files but noise, or none at all", () => {
+    expect(relatedBranches([file("package.json", [me, rareOther])], "s1", "m1")).toEqual([]);
+    expect(relatedBranches(project, "s9", "m1")).toEqual([]);
   });
 
   it("keeps the strongest few", () => {
@@ -577,7 +517,7 @@ describe("relatedBranches", () => {
       ]),
       file("src/pad.ts", [at(hit("p", "pad"), "Pad", "2026-01-01")]),
     ];
-    expect(relatedBranches(many, undefined, "s1", "m1")).toHaveLength(RELATED_BRANCHES);
+    expect(relatedBranches(many, "s1", "m1")).toHaveLength(RELATED_BRANCHES);
   });
 });
 
