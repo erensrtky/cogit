@@ -410,8 +410,8 @@ export async function buildProject(opts: BuildOptions): Promise<LineageViewModel
       // The Pull request view: this branch as `cogit pr` describes it.
       const pullRequest = await branchPullRequest(root, withThoughts, io.env);
       if (pullRequest !== undefined) built.pullRequest = pullRequest;
-      // Story 15.1: the curated captured-work list, from the local store the
-      // distiller and the CLI write. A corrupt or missing file is an empty list.
+      // The decision candidates, from the local store the session-end pass and
+      // the CLI write. A corrupt or missing file is an empty list.
       built.captures = (await readCaptures(root, io.warn)).items;
       // The skill already avoids secrets; this is the safety net before rendering.
       const redacted = await redactDeep(built);

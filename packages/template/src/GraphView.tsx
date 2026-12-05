@@ -1028,14 +1028,14 @@ function Flow({
               type="button"
               className="outline-button capture-button"
               aria-pressed={showCaptures}
-              title="Tasks: work your sessions didn't finish, caught when each session closes"
+              title="Decisions: lasting decisions your sessions made, found when each session closes"
               onClick={() => {
                 setShowCaptures((value) => !value);
                 setShowFiles(false);
                 setShowOutline(false);
               }}
             >
-              {showCaptures ? "Hide tasks" : "Tasks"}
+              {showCaptures ? "Hide decisions" : "Decisions"}
             </button>
           ) : null}
         </div>

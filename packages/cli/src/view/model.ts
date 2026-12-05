@@ -446,27 +446,30 @@ export interface ViewSpend {
 }
 
 /**
- * One item of the curated captured-work list (Story 15.1), read from
- * `.cogit/state/captures.json` at build time. A side model drafts it from a
- * session's leftover work; the user accepts, dismisses or closes it. The store
- * is local and never committed, and it is not a plan: no assignment, no
- * priority, no tracker state.
+ * One decision candidate, read from `.cogit/state/captures.json` at build
+ * time. A side model proposes it at session end from a lasting decision the
+ * session made; the user accepts it (it becomes a `proposed` ADR) or dismisses
+ * it. The store is local and never committed.
  */
 export interface ViewCapture {
   /** `c` + eight hex characters, minted once; never derived from the text. */
   id: string;
-  text: string;
-  /** `suggested` waits for the user; `open` is accepted; `dismissed` and `done` are closed. */
-  state: "suggested" | "open" | "dismissed" | "done";
-  /**
-   * The recorded session the item came from. An item belongs to a whole session
-   * (Story 15.2); the map anchors it on the session's first message.
-   */
+  title: string;
+  context: string;
+  decision: string;
+  consequences: string;
+  /** Repository-relative globs the decision binds. */
+  scope: string[];
+  /** The recorded messages (thought refs) the decision came from. */
+  sources: string[];
+  /** `suggested` waits for the user; `accepted` became an ADR; `dismissed` is never proposed again. */
+  state: "suggested" | "accepted" | "dismissed";
+  /** The recorded session the candidate came from; the map anchors it on the session's first message. */
   source: { sessionId: string };
+  /** The ADR an accepted candidate became, repository-relative. */
+  adrFile?: string | undefined;
   createdAt: string;
   updatedAt: string;
-  /** Set when the item became `done`. */
-  closedAt?: string | undefined;
 }
 
 /**

@@ -14,15 +14,17 @@ cogit why src/auth.ts         # what earlier messages decided about this file, a
 cogit why src/auth.ts:42      # only the thought behind line 42
 cogit why src/auth.ts --line 42  # the same lookup
 cogit search "refresh token"  # titles, decisions, summaries and the stored conversation
-cogit captures                # the curated list: to review, open and done
-cogit captures accept <id>    # accept a suggestion (also: dismiss, done)
-cogit captures distill        # draft items from a session's leftover work by hand
+cogit adr candidates          # lasting decisions found at session end, waiting for you
+cogit adr accept <id>         # write one as a proposed ADR (also: dismiss)
+cogit captures distill        # look for decision candidates in a session by hand
 ```
 
 `log` and `search` take `-n <count>` and `--session <id>`; `log`, `show`, `search` and
-`captures` take `--json` (the store's `{ schema, items }`); `show --no-chat` leaves out the
-conversation turn. `captures distill` takes `--session <id>`, `--all` or `--dry-run`; with no
-flag it distils the newest session. Ids are the `c…` shown at the start of each line.
+`adr candidates` take `--json` (the candidates' store is `{ schema, items }`); `show --no-chat`
+leaves out the conversation turn. `captures distill` takes `--session <id>`, `--all` or
+`--dry-run`; with no flag it looks at the newest session. Ids are the `c…` shown at the start of
+each line. `cogit captures` and `cogit captures accept|dismiss` still work for one release, with
+a warning; `cogit captures done` explains that there is nothing to close anymore.
 
 ## Addressing a message
 

@@ -192,14 +192,15 @@ describe("the session row's capture badge (Story 15.3)", () => {
   });
 });
 
-describe("the session card's Captured work (Story 15.3)", () => {
-  const capture = (
-    id: string,
-    state: "suggested" | "open" | "done" | "dismissed",
-    text: string,
-  ) => ({
+describe("the session card's decision candidates", () => {
+  const capture = (id: string, state: "suggested" | "accepted" | "dismissed", title: string) => ({
     id,
-    text,
+    title,
+    context: "",
+    decision: "d",
+    consequences: "",
+    scope: [],
+    sources: [],
     state,
     source: { sessionId: "s1" },
     createdAt: T0,
@@ -210,9 +211,8 @@ describe("the session card's Captured work (Story 15.3)", () => {
     const model: LineageViewModel = {
       ...modelOf(session),
       captures: [
-        capture("c00000001", "suggested", "write the docs"),
-        capture("c00000002", "open", "ship it"),
-        capture("c00000003", "done", "close the release"),
+        capture("c00000001", "suggested", "Errors follow RFC 9457"),
+        capture("c00000002", "accepted", "Queries live in src/db"),
         capture("c00000004", "dismissed", "gone"),
       ],
     };
@@ -224,14 +224,13 @@ describe("the session card's Captured work (Story 15.3)", () => {
         onClose: () => {},
       }),
     );
-    expect(html).toContain("Tasks");
-    expect(html).toContain("write the docs");
+    expect(html).toContain("Decisions");
+    expect(html).toContain("Errors follow RFC 9457");
     expect(html).toContain("Suggested");
-    expect(html).toContain("Open");
-    expect(html).toContain("Done");
-    // A dismissed item is closed and stays out of the card, like the list.
+    expect(html).toContain("Accepted");
+    // A dismissed candidate stays out of the card, like the list.
     expect(html).not.toContain("gone");
-    // Actions stay in the Captured list.
+    // Actions stay in the Decisions list.
     expect(html).not.toContain(">Accept<");
     expect(html).not.toContain(">Dismiss<");
   });
