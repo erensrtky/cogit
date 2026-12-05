@@ -92,7 +92,7 @@ describe("buildPanel", () => {
         updateCheck: true,
         recordHeadless: true,
         shapes: true,
-        captures: false,
+        captures: true,
         inbox: true,
         semanticSearch: false,
         embeddingModel: "bge-m3",

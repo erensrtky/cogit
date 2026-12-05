@@ -321,7 +321,7 @@ export const DEFAULT_SETTINGS: PanelSettings = {
   startupContext: true,
   recordHeadless: true,
   shapes: true,
-  captures: false,
+  captures: true,
   inbox: true,
   updateCheck: true,
   semanticSearch: false,

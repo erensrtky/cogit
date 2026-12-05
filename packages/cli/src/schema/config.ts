@@ -48,10 +48,12 @@ export const Config = z.object({
   /**
    * Whether the side model distils each session's leftover work into a short
    * curated list (Story 15.1). Off writes nothing; items already in the store
-   * are kept and come back when it is turned on again. Off by default since
-   * 1.4.0 for new installs; a config written before keeps the value it stored.
+   * are kept and come back when it is turned on again. On by default for new
+   * installs (off from 1.4.0 until decision candidates replaced captured work):
+   * the candidates are how a new user meets ADRs, and the pass skips sessions
+   * that touched no files. A config written before keeps the value it stored.
    */
-  captures: z.boolean().default(false),
+  captures: z.boolean().default(true),
   /**
    * Whether the map's search also finds messages by meaning, through an
    * embedding model in the local Ollama. Off by default: it needs Ollama and a

@@ -50,7 +50,7 @@ For every message that landed commits, a small representation of what the change
 
 ### Decisions
 
-`captures` · default `false`
+`captures` · default `true`
 
 **Lasting decisions a session made, found by the side model when the session closes, for you to keep as ADRs.**
 

@@ -73,7 +73,7 @@ describe("settings model", () => {
       updateCheck: true,
       recordHeadless: true,
       shapes: true,
-      captures: false,
+      captures: true,
       inbox: true,
       semanticSearch: false,
       language: "tr",
