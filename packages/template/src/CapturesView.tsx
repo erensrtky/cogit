@@ -5,23 +5,21 @@ import { pageToken, saveCaptureState } from "./data.js";
 import { formatStamp } from "./format.js";
 
 /**
- * Captured work (Story 15.1): a short list a side model drafted from what the
- * sessions left open, and the user curates. "To review" holds the suggestions
- * (Accept or Dismiss), "Open" the accepted ones (Done), and "Done" the last ten
- * that were closed. The list is the user's, not a plan cogit keeps: no
- * assignment, no priority, no tracker state. An item belongs to its session, so
- * clicking a row opens that session's card in the side panel — where the map
- * lists its captured work and anchors it on the session's first message.
+ * Decisions: the lasting decisions a side model found in the sessions when
+ * they closed. "Suggested" holds the candidates (Accept writes a `proposed` ADR,
+ * Dismiss keeps it from coming back), "Accepted" the last ten with their ADR
+ * file. A candidate belongs to its session, so clicking a row opens that
+ * session's card in the side panel, anchored on the session's first message.
  */
 
 type CaptureState = ViewCapture["state"];
-/** The states the user can set; `suggested` is only ever written by the distiller. */
-type CaptureTarget = "open" | "dismissed" | "done";
+/** The states the user can set; `suggested` is only ever written by the session-end pass. */
+type CaptureTarget = "accepted" | "dismissed";
 
 /**
- * Whether the map shows the Captured button: only while the setting is on and
- * something waits or is open. A store of only done items has no button and no
- * empty list, and the setting off hides it.
+ * Whether the map shows the Decisions button: only while the setting is on and
+ * a candidate waits or was accepted. A store of only dismissed candidates has
+ * no button, and the setting off hides it.
  */
 export function capturesButtonVisible(
   captures: readonly ViewCapture[] | undefined,
@@ -29,7 +27,7 @@ export function capturesButtonVisible(
 ): boolean {
   return (
     setting !== false &&
-    (captures ?? []).some((item) => item.state === "suggested" || item.state === "open")
+    (captures ?? []).some((item) => item.state === "suggested" || item.state === "accepted")
   );
 }
 
@@ -73,14 +71,13 @@ export function captureSource(
 }
 
 /**
- * How many `suggested` + `open` items each session stands for, for the map's
- * capture badge. `done` and `dismissed` items are closed and count nothing, so a
- * store of only done items marks no row, like the Captured button.
+ * How many candidates still wait in each session, for the map's badge.
+ * Accepted and dismissed ones are handled and count nothing.
  */
 export function captureCounts(captures: readonly ViewCapture[] | undefined): Map<string, number> {
   const counts = new Map<string, number>();
   for (const item of captures ?? []) {
-    if (item.state !== "suggested" && item.state !== "open") continue;
+    if (item.state !== "suggested") continue;
     counts.set(item.source.sessionId, (counts.get(item.source.sessionId) ?? 0) + 1);
   }
   return counts;
@@ -121,15 +118,19 @@ export function CapturesView({
     const previous = items;
     setError(null);
     setItems(items.map((row) => (row.id === item.id ? { ...row, state } : row)));
-    void saveCaptureState(dir, item.id, state, token).catch((err: unknown) => {
-      setItems(previous);
-      setError(err instanceof Error ? err.message : String(err));
-    });
+    void saveCaptureState(dir, item.id, state, token)
+      .then((adrFile) => {
+        if (adrFile === undefined) return;
+        setItems((rows) => rows.map((row) => (row.id === item.id ? { ...row, adrFile } : row)));
+      })
+      .catch((err: unknown) => {
+        setItems(previous);
+        setError(err instanceof Error ? err.message : String(err));
+      });
   }
 
   const review = stateTarget(items, "suggested").sort(byNewest);
-  const open = stateTarget(items, "open").sort(byNewest);
-  const done = stateTarget(items, "done").sort(byNewest).slice(0, 10);
+  const accepted = stateTarget(items, "accepted").sort(byNewest).slice(0, 10);
 
   function row(item: ViewCapture, actions: ReactNode) {
     const source = captureSource(item.source, sessions);
@@ -151,10 +152,18 @@ export function CapturesView({
           >
             <span className="capture-text">
               <span className="capture-task-mark" aria-hidden="true">
-                {item.state === "done" ? "✓" : "○"}
+                {item.state === "accepted" ? "✓" : "○"}
               </span>
-              {item.text}
+              {item.title}
             </span>
+            {item.state === "suggested" ? (
+              <span className="capture-decision">{item.decision}</span>
+            ) : null}
+            {item.state === "accepted" && item.adrFile !== undefined ? (
+              <code className="capture-adr">{item.adrFile}</code>
+            ) : item.scope.length > 0 ? (
+              <span className="capture-scope">{item.scope.join(", ")}</span>
+            ) : null}
             <span className="capture-meta">
               <span className="capture-session">{source.sessionTitle}</span>
               {source.label === undefined ? null : (
@@ -169,33 +178,39 @@ export function CapturesView({
     );
   }
 
-  const empty = review.length === 0 && open.length === 0 && done.length === 0;
+  const empty = review.length === 0 && accepted.length === 0;
 
   return (
-    <nav className="outline capture-view" aria-label="Tasks">
+    <nav className="outline capture-view" aria-label="Decisions">
       <header className="outline-head capture-head">
-        <span className="outline-title capture-title">Tasks</span>
-        <span className="outline-badge capture-badge">{review.length + open.length}</span>
-        <button type="button" className="drilldown-close" aria-label="Hide tasks" onClick={onClose}>
+        <span className="outline-title capture-title">Decisions</span>
+        <span className="outline-badge capture-badge">{review.length}</span>
+        <button
+          type="button"
+          className="drilldown-close"
+          aria-label="Hide decisions"
+          onClick={onClose}
+        >
           ×
         </button>
       </header>
       <p className="capture-note">
-        Work that came up in your sessions and didn't get finished, caught when each session closes.
-        You decide what stays.
+        Lasting decisions your sessions made, found when each session closes. Accept one to write it
+        as a proposed ADR; you decide whether it is accepted.
       </p>
       {error === null ? null : <p className="muted capture-error">{error}</p>}
       <div className="outline-scroll">
         {empty ? (
           <p className="empty">
-            No tasks yet. When a session ends, the work it left unfinished is caught here.
+            No decisions yet. When a session that changed code makes a lasting decision, it shows up
+            here.
           </p>
         ) : (
           <>
             {review.length === 0 ? null : (
               <section className="capture-section">
                 <h3 className="capture-heading">
-                  Suggested <span className="capture-hint">· drafted at session close</span>
+                  Suggested <span className="capture-hint">· found at session close</span>
                 </h3>
                 <ul className="capture-list">
                   {review.map((item) =>
@@ -205,7 +220,7 @@ export function CapturesView({
                         <button
                           type="button"
                           className="capture-action is-accept"
-                          onClick={() => change(item, "open")}
+                          onClick={() => change(item, "accepted")}
                         >
                           Accept
                         </button>
@@ -222,29 +237,10 @@ export function CapturesView({
                 </ul>
               </section>
             )}
-            {open.length === 0 ? null : (
-              <section className="capture-section">
-                <h3 className="capture-heading">Open</h3>
-                <ul className="capture-list">
-                  {open.map((item) =>
-                    row(
-                      item,
-                      <button
-                        type="button"
-                        className="capture-action"
-                        onClick={() => change(item, "done")}
-                      >
-                        Done
-                      </button>,
-                    ),
-                  )}
-                </ul>
-              </section>
-            )}
-            {done.length === 0 ? null : (
-              <details className="capture-section capture-done">
-                <summary className="capture-heading">Done (last 10)</summary>
-                <ul className="capture-list">{done.map((item) => row(item, null))}</ul>
+            {accepted.length === 0 ? null : (
+              <details className="capture-section capture-done" open={review.length === 0}>
+                <summary className="capture-heading">Accepted (last 10)</summary>
+                <ul className="capture-list">{accepted.map((item) => row(item, null))}</ul>
               </details>
             )}
           </>

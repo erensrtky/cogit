@@ -99,3 +99,18 @@ cogit adr lint docs/adr/0003-only-the-repository-layer-reaches-the-database.md
   command; that is your test suite's job.
 
 All three take `-C <dir>`.
+
+## Decision candidates
+
+With the `captures` setting on, cogit also proposes ADRs on its own: when a session that changed
+code ends, the side model looks for the lasting decisions it made (see
+[Decisions](map.md#decisions) on the map). They wait until you act:
+
+```
+cogit adr candidates          # what waits, and what you accepted
+cogit adr accept c1a2b3c4     # writes it with adr new's writer, as proposed; prints the file
+cogit adr dismiss c1a2b3c4    # never proposed again
+```
+
+`adr candidates --json` prints the store (`{ schema, items }`). The map's **Accept** writes the
+same file through the same function; the map server writes nothing else into a repository.

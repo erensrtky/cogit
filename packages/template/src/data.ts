@@ -185,9 +185,9 @@ export async function saveDismiss(
 export async function saveCaptureState(
   dir: string,
   id: string,
-  state: "open" | "dismissed" | "done",
+  state: "accepted" | "dismissed",
   token: string,
-): Promise<void> {
+): Promise<string | undefined> {
   const response = await fetch("/api/captures/state", {
     method: "POST",
     headers: { "content-type": "application/json", "x-cogit-token": token },
@@ -195,8 +195,11 @@ export async function saveCaptureState(
   });
   if (!response.ok) {
     const text = (await response.text()).trim();
-    throw new Error(text || `could not save the item (HTTP ${response.status})`);
+    throw new Error(text || `could not save the decision (HTTP ${response.status})`);
   }
+  // Accepting answers with the ADR file it wrote.
+  const body = (await response.json().catch(() => ({}))) as { adrFile?: unknown };
+  return typeof body.adrFile === "string" ? body.adrFile : undefined;
 }
 
 /**

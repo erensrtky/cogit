@@ -48,13 +48,13 @@ On records the sessions you or your scripts start without typing, such as a loop
 
 For every message that landed commits, a small representation of what the change does: numbered plain-language steps or a Mermaid diagram. It sits between the record's intent (the decision, reason and rejected options) and the code (the diff), so a reviewer sees why, what and how in one place. The recorder writes it, not you; it costs one small model call per such message. Off, the map says so and nothing is written.
 
-### Tasks
+### Decisions
 
 `captures` · default `false`
 
-**Work that came up in a session and didn't get finished, caught by the side model when the session closes.**
+**Lasting decisions a session made, found by the side model when the session closes, for you to keep as ADRs.**
 
-When a session ends, the side model reads what its record left open and drafts at most three things a person would ask for, in the conversation's language. The list is yours: accept, dismiss or close each item. Sessions with nothing open cost no model call; the map's Tasks button appears only while something waits or is open. Off, nothing is drafted and the list already in the store is kept, not deleted.
+When a session that touched files ends, the side model reads its record and proposes at most three lasting decisions (a layer, a library, a data format, a boundary), in the conversation's language. Accept one and cogit writes it as a proposed ADR in the repository; dismiss it and it is never proposed again. Sessions that touched no file cost no model call. Off, nothing is proposed and the list already in the store is kept.
 
 ### Your turn
 

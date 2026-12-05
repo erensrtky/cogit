@@ -25,7 +25,12 @@ const sessions = [
 const item = (
   over: Partial<ViewCapture> & { id: string; state: ViewCapture["state"] },
 ): ViewCapture => ({
-  text: "some work",
+  title: "some decision",
+  context: "",
+  decision: "the decision itself",
+  consequences: "",
+  scope: [],
+  sources: [],
   source: { sessionId: "s1" },
   createdAt: T0,
   updatedAt: T0,
@@ -33,10 +38,21 @@ const item = (
 });
 
 const items: ViewCapture[] = [
-  item({ id: "c00000001", state: "suggested", text: "decide the error format" }),
-  item({ id: "c00000002", state: "open", text: "write the docs" }),
-  item({ id: "c00000003", state: "done", text: "close the release" }),
-  item({ id: "c00000004", state: "dismissed", text: "gone" }),
+  item({
+    id: "c00000001",
+    state: "suggested",
+    title: "Errors follow RFC 9457",
+    decision: "Every error body is a problem+json document.",
+    scope: ["src/http/**"],
+  }),
+  item({
+    id: "c00000002",
+    state: "accepted",
+    title: "Queries live in src/db",
+    adrFile: "docs/adr/0003-queries-live-in-src-db.md",
+  }),
+  item({ id: "c00000003", state: "accepted", title: "Accepted without a file", scope: ["lib/**"] }),
+  item({ id: "c00000004", state: "dismissed", title: "gone" }),
 ];
 
 function render(captures: ViewCapture[] | undefined, sessionsFor = sessions): string {
@@ -52,27 +68,34 @@ function render(captures: ViewCapture[] | undefined, sessionsFor = sessions): st
 }
 
 describe("CapturesView", () => {
-  it("shows the three sections with their buttons", () => {
+  it("shows the suggested and accepted decisions, with Accept and Dismiss only on suggestions", () => {
     const html = render(items);
-    expect(html).toContain("Tasks");
-    expect(html).toContain("caught when each session closes. You decide what stays.");
+    expect(html).toContain('aria-label="Decisions"');
+    expect(html).toContain("Accept one to write it as a proposed ADR");
     expect(html).toContain("Suggested");
-    expect(html).toContain("Open");
-    expect(html).toContain("Done (last 10)");
-    expect(html).toContain("decide the error format");
-    expect(html).toContain("write the docs");
+    expect(html).toContain("Accepted (last 10)");
+    expect(html).toContain("Errors follow RFC 9457");
+    expect(html).toContain("Every error body is a problem+json document.");
+    expect(html).toContain("src/http/**");
+    expect(html).toContain("docs/adr/0003-queries-live-in-src-db.md");
+    expect(html).toContain("lib/**");
     expect(html).toContain(">Accept<");
     expect(html).toContain(">Dismiss<");
-    expect(html).toContain(">Done<");
+    // Tasks' Done is gone: a decision is accepted or dismissed, never closed.
+    expect(html).not.toContain(">Done<");
     expect(html).toContain("Parser work");
     expect(html).toContain("m3");
-    // A dismissed item is closed and stays out of the list.
+    // A dismissed candidate stays out of the list.
     expect(html).not.toContain("gone");
+    // With nothing waiting, the accepted ones are shown open.
+    expect(render([items[1] as ViewCapture])).toContain(
+      '<details class="capture-section capture-done" open=""',
+    );
   });
 
-  it("is empty when nothing was drafted", () => {
-    expect(render(undefined)).toContain("No tasks yet.");
-    expect(render([item({ id: "c00000009", state: "dismissed" })])).toContain("No tasks yet.");
+  it("is empty when nothing was found", () => {
+    expect(render(undefined)).toContain("No decisions yet.");
+    expect(render([item({ id: "c00000009", state: "dismissed" })])).toContain("No decisions yet.");
   });
 
   it("opens the session's card, and only a missing session cannot be opened", () => {
@@ -83,17 +106,22 @@ describe("CapturesView", () => {
     // A session with no messages still has a card to open.
     expect(empty).not.toContain("disabled");
 
-    const gone = render([item({ id: "c00000002", state: "open", source: { sessionId: "gone" } })]);
+    const gone = render([
+      item({ id: "c00000002", state: "accepted", source: { sessionId: "gone" } }),
+    ]);
     expect(gone).toContain("disabled");
   });
 });
 
-describe("the Tasks button", () => {
-  it("shows only while the setting is on and something waits or is open", () => {
+describe("the Decisions button", () => {
+  it("shows only while the setting is on and a decision waits or was accepted", () => {
     expect(capturesButtonVisible(items, true)).toBe(true);
     expect(capturesButtonVisible(items, undefined)).toBe(true);
     expect(capturesButtonVisible(items, false)).toBe(false);
-    expect(capturesButtonVisible([item({ id: "c00000009", state: "done" })], true)).toBe(false);
+    expect(capturesButtonVisible([item({ id: "c00000009", state: "dismissed" })], true)).toBe(
+      false,
+    );
+    expect(capturesButtonVisible([item({ id: "c00000008", state: "accepted" })], true)).toBe(true);
     expect(capturesButtonVisible([], true)).toBe(false);
     expect(capturesButtonVisible(undefined, true)).toBe(false);
   });
@@ -147,17 +175,17 @@ describe("an item's session anchor (Story 15.2)", () => {
 });
 
 describe("the session row's capture count", () => {
-  it("counts suggested and open items per session, and nothing when only done ones exist", () => {
+  it("counts the decisions still waiting per session, and nothing once handled", () => {
     const counts = captureCounts([
       item({ id: "c00000001", state: "suggested" }),
-      item({ id: "c00000002", state: "open" }),
-      item({ id: "c00000003", state: "done" }),
+      item({ id: "c00000002", state: "suggested" }),
+      item({ id: "c00000003", state: "accepted" }),
       item({ id: "c00000004", state: "dismissed" }),
-      item({ id: "c00000005", state: "open", source: { sessionId: "s2" } }),
+      item({ id: "c00000005", state: "suggested", source: { sessionId: "s2" } }),
     ]);
     expect(counts.get("s1")).toBe(2);
     expect(counts.get("s2")).toBe(1);
-    expect(captureCounts([item({ id: "c00000009", state: "done" })]).size).toBe(0);
+    expect(captureCounts([item({ id: "c00000009", state: "accepted" })]).size).toBe(0);
     expect(captureCounts(undefined).size).toBe(0);
   });
 });

@@ -451,7 +451,7 @@ export async function closeSession(
   // The status belongs to the main agent unless only the side model records.
   // A session that ended before the agent's first record pass (a short chat)
   // leaves it empty, so this pass fills it: without a status there are no
-  // pending items for the captured-work pass to read.
+  // pending items in the record.
   const status = config.recorder === "side" || statusIsEmpty(record);
   const prompt = closePrompt(closing, record, {
     language: config.language,
@@ -463,7 +463,7 @@ export async function closeSession(
   );
   const payload = closePayload(answer, closing, record, { status });
   await sessionWrite({ dir: root, by: "side" }, io, async () => JSON.stringify(payload));
-  // Story 15.1: one more side call distils what the session left open. It reads
+  // One more side call looks for lasting decisions to propose as ADRs. It reads
   // the record as just written, so it needs the close pass to have landed.
   const closed = await loadSession(root, sessionId);
   if (closed.found && closed.ok) await distillAtClose(root, closed.data, io);
