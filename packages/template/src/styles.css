@@ -1756,7 +1756,22 @@ body:has(.map-shell.is-expanded) {
   overflow-wrap: anywhere;
 }
 
-/* Story 15.3: the button on the session row that opens its Captured work. */
+/* A candidate's decision, and its scope or the ADR it became. */
+.capture-decision {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.capture-scope,
+.capture-adr {
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* The badge on the session row that opens its decision candidates. */
 .capture-mark {
   flex: none;
   padding: 0 5px;
@@ -1787,7 +1802,7 @@ body:has(.map-shell.is-expanded) {
   text-transform: uppercase;
 }
 
-.capture-state.is-open {
+.capture-state.is-suggested {
   color: var(--capture);
   border-color: var(--capture);
 }

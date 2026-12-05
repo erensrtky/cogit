@@ -2,11 +2,18 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Command, InvalidArgumentError, Option } from "commander";
 import pkg from "../package.json" with { type: "json" };
-import { adr } from "./commands/adr.js";
+import { adr, adrFormat, adrLint, adrNew } from "./commands/adr.js";
 import { backfillTail } from "./commands/backfill.js";
 import { blame } from "./commands/blame.js";
 import { buildProject } from "./commands/build.js";
-import { captures, distill, setCapture } from "./commands/captures.js";
+import {
+  acceptCandidateCommand,
+  CAPTURES_DONE_GONE,
+  candidates,
+  capturesDeprecated,
+  dismissCandidateCommand,
+  distill,
+} from "./commands/captures.js";
 import {
   configGet,
   configGit,
@@ -77,6 +84,15 @@ export function positiveCount(value: string): number {
 /** The `Examples:` block every user-facing command carries in `--help` (Story 10.2). */
 function examples(...commands: string[]): string {
   return `\nExamples:\n${commands.map((command) => `  $ ${command}`).join("\n")}\n`;
+}
+
+/**
+ * `-C` of a subcommand whose parent has its own `-C` (`cogit adr new … -C dir`):
+ * Commander gives the option to whichever command parses it first.
+ */
+function subcommandDir(cmd: Command): string {
+  const own = cmd.opts<{ dir?: string }>().dir;
+  return own ?? cmd.parent?.opts<{ dir?: string }>().dir ?? ".";
 }
 
 /**
@@ -178,19 +194,116 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
       }),
     );
 
-  program
+  const adrCommand = program
     .command("adr")
     .description("list the repository's ADRs with the conversation behind each")
     .helpGroup("Read:")
     .argument("[dir]", "project directory", ".")
     .option("-C, --dir <dir>", "project directory (same as the positional)")
     .option("--json", "print JSON instead of text")
-    .addHelpText("after", examples("cogit adr", "cogit adr --json"))
+    .addHelpText(
+      "after",
+      examples(
+        "cogit adr",
+        "cogit adr --json",
+        'cogit adr new "Only the repository layer reaches the database" --scope "src/db/**"',
+        "cogit adr lint docs/adr/0003-only-the-repository-layer.md",
+        "cogit adr candidates",
+        "cogit adr accept c1a2b3c4",
+      ),
+    )
     .action(
       run(async (dir: string, opts: { dir?: string; json?: boolean }) => {
         const io = makeIo(false);
         await readyToRead(opts.dir ?? dir, io);
         await adr({ dir: opts.dir ?? dir, io, ...(opts.json === true ? { json: true } : {}) });
+      }),
+    );
+
+  adrCommand
+    .command("format")
+    .description("print the ADR format and its rules")
+    .action(() => adrFormat(makeIo(false)));
+
+  adrCommand
+    .command("new")
+    .description("write the next ADR as proposed; the sections come on stdin")
+    .argument("<title>", "the decision, one line")
+    .option("-C, --dir <dir>", "project directory")
+    .option("--scope <globs>", "the files the decision binds, comma-separated globs")
+    .option("--supersedes <ids>", "the ADR numbers it replaces, comma-separated")
+    .action(
+      run(async (title: string, opts: { scope?: string; supersedes?: string }, cmd: Command) => {
+        // A terminal has no body to give: empty sections then, instead of waiting for one.
+        const terminal = process.stdin.isTTY === true;
+        const body = await (deps.stdin ?? (terminal ? async () => "" : readStdin))();
+        await adrNew({
+          dir: subcommandDir(cmd),
+          io: makeIo(false),
+          title,
+          body,
+          ...(opts.scope === undefined ? {} : { scope: opts.scope }),
+          ...(opts.supersedes === undefined ? {} : { supersedes: opts.supersedes }),
+        });
+      }),
+    );
+
+  adrCommand
+    .command("candidates")
+    .description("the lasting decisions found at session end, waiting for you")
+    .option("-C, --dir <dir>", "project directory")
+    .option("--json", "print the store as JSON")
+    .action(
+      run(async (opts: { json?: boolean }, cmd: Command) => {
+        const io = makeIo(false);
+        const target = subcommandDir(cmd);
+        await readyToRead(target, io);
+        await candidates({
+          dir: target,
+          io,
+          json: opts.json === true || cmd.parent?.opts().json === true,
+        });
+      }),
+    );
+
+  adrCommand
+    .command("accept")
+    .description("write a decision candidate as a proposed ADR and print its path")
+    .argument("<id>", "the candidate's id (c…, as `cogit adr candidates` prints it)")
+    .option("-C, --dir <dir>", "project directory")
+    .action(
+      run(async (id: string, _opts: unknown, cmd: Command) => {
+        await acceptCandidateCommand(subcommandDir(cmd), id, makeIo(false));
+      }),
+    );
+
+  adrCommand
+    .command("dismiss")
+    .description("dismiss a decision candidate; it is never proposed again")
+    .argument("<id>", "the candidate's id (c…)")
+    .option("-C, --dir <dir>", "project directory")
+    .action(
+      run(async (id: string, _opts: unknown, cmd: Command) => {
+        await dismissCandidateCommand(subcommandDir(cmd), id, makeIo(false));
+      }),
+    );
+
+  adrCommand
+    .command("lint")
+    .description("check an ADR's form (title, status, decision); exits 1 on an error")
+    .argument("<file>", "the ADR file")
+    .option("-C, --dir <dir>", "project directory")
+    .action(
+      run(async (file: string, _opts: unknown, cmd: Command) => {
+        const result = await adrLint({ dir: subcommandDir(cmd), io: makeIo(false), file });
+        if (result.errors.length > 0) {
+          const setCode =
+            deps.exitCode ??
+            ((code: number) => {
+              process.exitCode = code;
+            });
+          setCode(1);
+        }
       }),
     );
 
@@ -271,7 +384,7 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
 
   const capturesCommand = program
     .command("captures")
-    .description("the curated list of work the sessions left open (not a plan)")
+    .description("deprecated: the old name of `cogit adr candidates`")
     .helpGroup("Read:")
     .argument("[dir]", "project directory", ".")
     .option("-C, --dir <dir>", "project directory (same as the positional)")
@@ -279,15 +392,16 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
     .addHelpText(
       "after",
       examples(
-        "cogit captures",
-        "cogit captures accept c1a2b3c4",
+        "cogit adr candidates",
         "cogit captures distill --dry-run",
         "cogit captures distill --all",
       ),
     )
     .action(
       run(async (dir: string, opts: { dir?: string; json?: boolean }) => {
-        await captures({ dir: opts.dir ?? dir, io: makeIo(false), json: opts.json === true });
+        const io = makeIo(false);
+        capturesDeprecated(io, "cogit adr candidates");
+        await candidates({ dir: opts.dir ?? dir, io, json: opts.json === true });
       }),
     );
 
@@ -295,34 +409,30 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
     capturesCommand
       .command(verb)
       .description(
-        verb === "accept"
-          ? "accept a suggested item and keep it open"
-          : verb === "dismiss"
-            ? "dismiss a suggested item; it leaves the list"
-            : "close an open item",
+        verb === "done"
+          ? "deprecated: candidates are accepted or dismissed, never closed"
+          : `deprecated: the old name of \`cogit adr ${verb}\``,
       )
-      .argument("<id>", "the item's id (c…, as `cogit captures` prints it)")
+      .argument("<id>", "the candidate's id (c…)")
       .option("-C, --dir <dir>", "project directory")
       .action(
-        run(async (id: string, opts: { dir?: string }, command: Command) => {
-          // Commander hands a `--dir` that the parent also defines to the
-          // parent's opts, so both are read.
-          await setCapture(
-            opts.dir ?? command.parent?.opts<{ dir?: string }>().dir ?? ".",
-            verb,
-            id,
-            makeIo(false),
-          );
+        run(async (id: string, _opts: unknown, command: Command) => {
+          if (verb === "done") throw new CliError(CAPTURES_DONE_GONE);
+          const io = makeIo(false);
+          capturesDeprecated(io, `cogit adr ${verb} ${id}`);
+          const target = subcommandDir(command);
+          if (verb === "accept") await acceptCandidateCommand(target, id, io);
+          else await dismissCandidateCommand(target, id, io);
         }),
       );
   }
 
   capturesCommand
     .command("distill")
-    .description("draft items from a session's leftover work, by hand")
+    .description("look for decision candidates in a session, by hand")
     .option("-C, --dir <dir>", "project directory")
     .option("--session <id>", "only this session (id or prefix)")
-    .option("--all", "every session with something left open")
+    .option("--all", "every session that touched the code")
     .option("--dry-run", "print the proposals and write nothing")
     .action(
       run(

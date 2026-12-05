@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - cogit reads the repository's architecture decision records (`docs/adr`, `docs/decisions`, `doc/adr`; start-project, MADR and Nygard formats). `cogit why` lists the ADRs whose scope covers the file, `cogit pr` gets a "Decisions this PR falls under" section (and an optional `adrs` field in `--json`), and the new `cogit adr` lists every ADR with the thought behind it (`--json` too). Repositories without ADRs see no change.
+- `cogit adr new "<title>"` writes the next ADR as `proposed` (sections from stdin, `--scope`, `--supersedes`) in the repository's own ADR folder and format, `cogit adr lint <file>` checks an ADR's form (exit 1 on an error) and `cogit adr format` prints the rules. The new `cogit:adr` skill, in the Claude Code and Codex plugins, drafts ADRs from the conversation and writes them once you approve; cogit never accepts or commits an ADR.
 
 ### Changed
+- Tasks became decision candidates. Instead of drafting leftover work (a second copy of your tracker), the session-end pass now proposes at most three lasting decisions a session made, only for sessions that touched files or landed a commit; existing ADRs and dismissed candidates are never proposed again, and the scope is picked from the folders the session touched. `cogit adr candidates`, `cogit adr accept <id>` (writes a `proposed` ADR) and `cogit adr dismiss <id>` handle them, and the map's Tasks view is now Decisions, with Accept and Dismiss. The `captures` setting keeps its name and default (off) and now turns these proposals on. The old task list is moved once to `.cogit/state/captures-archive.json`, nothing deleted.
 - The map runs on React Flow 13 (`@xyflow/react` 12 → 13). Nothing changes on screen: the map's controls still follow the theme switch, and on System they follow your browser's light or dark preference.
+
+### Deprecated
+- `cogit captures` and `cogit captures accept|dismiss` print a warning and forward to `cogit adr candidates|accept|dismiss`; they go in the next release. `cogit captures done` exits 1 with an explanation, since a decision is accepted or dismissed, never closed.
 
 ### Removed
 - The map's Graph view no longer links files by their imports, and cogit no longer reads graphify's code graph: `cogit init` stops offering to build one and `cogit build` removes the old `.cogit/state/graph-index.json`. Sessions, messages and the files they touched draw as before; the Files list now leaves out only config, lockfiles, dotfiles and build folders by name. `--graph` and `--no-graph` are still accepted and do nothing.

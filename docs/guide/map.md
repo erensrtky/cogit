@@ -176,37 +176,39 @@ view says so; it fills on a branch with commits its base does not have yet. Open
 the next time you open it, without rebuilding the map. A saved copy of the page shows the
 branch it was built on and says when that was.
 
-## Tasks
+## Decisions
 
-Working with an agent is improvised: things that would have been a plan's items get done,
-half-done or dropped along the way. The **Tasks** list is a short, curated one. When a
-session ends, the side model reads what its record left open — the record's own pending items
-first, with the open line of each branch summary and the last messages as supporting context —
-and drafts at most three **user-level** items: something you asked for or the session left
-undone, as a short imperative in the conversation's language. Anything the record lists as done
-is never drafted, even when an older branch line still calls it open, and the model never
-invents a commit step, a test run, a status fact or a question a later message answered. A
-session with nothing open costs no model call.
+Some choices made in a session outlive it: "only the repository layer talks to the database",
+"errors follow RFC 9457". The **Decisions** list catches them before they are forgotten. When a
+session that touched files or landed a commit ends, the side model reads its record (each
+message's reasons, the options turned down, the files touched) and proposes at most three
+**lasting** decisions, in the conversation's language. A one-off choice such as how a bug was
+fixed is not one, and most sessions propose nothing. A decision an existing ADR already covers,
+or one you dismissed before, is never proposed again. A session that touched no file costs no
+model call.
 
-Each drafted item waits in **Suggested** until you choose: **Accept** keeps it in **Open**,
-**Dismiss** closes it without doing it. An open item is closed with **Done**. The last ten
-closed items stay under **Done (last 10)**. An item belongs to the whole session it came from,
-not to one message. Clicking a session's row opens that session's card; the row also carries the
-number of items the session stands for, whether it is expanded or folded. The arrow at the left
-of the row is the one that opens and folds the session's messages, so the card never covers
-them. The card lists the items under **Tasks** with their state and age — read-only, so
-a stray click cannot close work; accepting, dismissing and closing stay in the Tasks list. An item's source
-line in the list opens the session's **first message**. A session with no messages anchors
-nowhere, and its items show only in the list. The model never reopens or rewrites an
-item you already saw; closing is your act. In the terminal: `cogit captures`,
-`cogit captures accept|dismiss|done <id>`, and `cogit captures distill [--session <id> | --all]
-[--dry-run]` to backfill sessions by hand (`--dry-run` prints the proposals and writes nothing).
+Each candidate waits in **Suggested** with its decision and scope (globs picked from the
+folders the session touched; the model cannot invent others) until you choose: **Accept**
+writes it as a `proposed` ADR in the repository, exactly as `cogit adr accept` does (see
+[Architecture decisions](adr.md)), and **Dismiss** drops it for good. The last ten accepted ones
+stay under **Accepted (last 10)** with their ADR file. cogit never moves an ADR to `accepted`
+and never commits it.
 
-It is not a board: no columns, no assignment, no priority, no tracker state. The list lives in
-`.cogit/state/captures.json` on this machine and is never committed. The **Tasks** button
-appears only while the setting is on and something waits or is open; with the setting off
-(`cogit config set captures false`) nothing is drafted, the button hides, and items already in
-the store are kept, not deleted.
+A candidate belongs to the whole session it came from. Clicking a session's row opens that
+session's card; the row also carries the number of candidates still waiting, whether it is
+expanded or folded. The card lists them under **Decisions** with their state and age —
+read-only, so a stray click cannot write an ADR. A candidate's source line in the list opens the
+session's **first message**. In the terminal: `cogit adr candidates`,
+`cogit adr accept|dismiss <id>`, and `cogit captures distill [--session <id> | --all]
+[--dry-run]` to look at older sessions by hand (`--dry-run` prints the proposals and writes
+nothing).
+
+The list lives in `.cogit/state/captures.json` on this machine and is never committed. The
+**Decisions** button appears only while the setting is on and a candidate waits or was
+accepted; with the setting off (`cogit config set captures false`) nothing is proposed, the
+button hides, and the list already in the store is kept. The Tasks list this replaced was moved
+to `.cogit/state/captures-archive.json` the first time the new version read it; nothing was
+deleted.
 
 ## Search
 

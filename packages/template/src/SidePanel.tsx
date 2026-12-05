@@ -114,15 +114,14 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 const CAPTURE_STATE_LABEL = {
   suggested: "Suggested",
-  open: "Open",
-  done: "Done",
+  accepted: "Accepted",
   dismissed: "Dismissed",
 } as const;
 
 /**
- * The captured work the session stands for (Story 15.3), on its card — the card
- * the session row's capture badge opens. Read-only: accepting, dismissing or
- * closing stays in the Captured list, so a stray click here cannot close work.
+ * The decision candidates the session stands for, on its card — the card the
+ * session row's badge opens. Read-only: accepting or dismissing stays in the
+ * Decisions list, so a stray click here cannot write an ADR.
  * `reveal` changes when the badge asked for the section; the card then brings it
  * into view.
  */
@@ -141,7 +140,7 @@ function CapturedWork({ items, reveal = 0 }: { items: readonly ViewCapture[]; re
   return (
     <section className="captured-work" ref={section}>
       <h3>
-        Tasks <span className="count">{shown.length}</span>
+        Decisions <span className="count">{shown.length}</span>
       </h3>
       <ul className="drilldown-list capture-here-list">
         {shown.map((item) => {
@@ -151,7 +150,7 @@ function CapturedWork({ items, reveal = 0 }: { items: readonly ViewCapture[]; re
               <span className={`capture-state is-${item.state}`}>
                 {CAPTURE_STATE_LABEL[item.state]}
               </span>{" "}
-              {item.text}
+              {item.title}
               {age === "" ? null : <span className="muted"> · {age} ago</span>}
             </li>
           );

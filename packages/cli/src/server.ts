@@ -17,14 +17,16 @@ import { buildProject } from "./commands/build.js";
 import { currentPullRequest } from "./commands/pr.js";
 import { regenerateShape } from "./commands/shape.js";
 import { diffTooLarge, isDiffSha, readCommitDiff } from "./diff.js";
+import { findGitRoot } from "./git.js";
 import { defaultsPrompter, type Io } from "./io.js";
 import { redactDeep } from "./redact.js";
 import { Config } from "./schema/config.js";
 import { NotIndexedYet, SemanticUnavailable, searchByMeaning } from "./semantic.js";
 import {
+  acceptCandidate,
   CAPTURE_ID,
   CaptureTransitionError,
-  setCaptureState,
+  dismissCandidate,
   UnknownCaptureError,
 } from "./store/captures.js";
 import { dismissInboxSession } from "./store/inbox-state.js";
@@ -856,12 +858,15 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
   }
 
   /**
-   * `POST /api/captures/state` { dir, id, state } (Story 15.1): the map's
-   * Accept, Dismiss and Done buttons. Only the user's own transitions are
-   * allowed (`suggested` → `open`|`dismissed`, `open` → `done`); an unknown id
-   * is a 404 and an impossible transition a 409. Same Host, Origin,
-   * content-type and token checks as an inbox dismissal, and `dir` must be a
-   * registered project. The open maps are rebuilt so the list follows.
+   * `POST /api/captures/state` { dir, id, state }: the map's Accept and
+   * Dismiss on a decision candidate. `accepted` writes the candidate as a
+   * `proposed` ADR through the same function as `cogit adr accept`, the only
+   * file this server writes into a repository: always a new file (`wx`) in one
+   * of the ADR folders, named from a slug that holds no `/` or `..`. An
+   * unknown id is a 404 and a candidate the user already handled a 409; `done`
+   * is gone with Tasks. Same Host, Origin, content-type and token checks as an
+   * inbox dismissal, and `dir` must be a registered project. The open maps are
+   * rebuilt so the list follows.
    */
   async function writeCaptureState(
     req: IncomingMessage,
@@ -908,8 +913,8 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
       respond(res, 400, "id is not a captured item id");
       return;
     }
-    if (state !== "open" && state !== "dismissed" && state !== "done") {
-      respond(res, 400, "state must be open, dismissed or done");
+    if (state !== "accepted" && state !== "dismissed") {
+      respond(res, 400, "state must be accepted or dismissed");
       return;
     }
     const root = await registeredRoot(env, dir);
@@ -917,8 +922,13 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
       respond(res, 403, "not a registered project");
       return;
     }
+    let adrFile: string | undefined;
     try {
-      await setCaptureState(root, id, state, new Date().toISOString());
+      const now = new Date().toISOString();
+      if (state === "accepted") {
+        const gitRoot = (await findGitRoot(root)) ?? root;
+        adrFile = (await acceptCandidate(root, gitRoot, id, now)).adrFile;
+      } else await dismissCandidate(root, id, now);
     } catch (err) {
       if (err instanceof UnknownCaptureError) {
         respond(res, 404, err.message);
@@ -928,14 +938,14 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
         respond(res, 409, err.message);
         return;
       }
-      respond(res, 500, "could not write the captured list");
+      respond(res, 500, "could not write the decision candidate");
       return;
     }
     res.writeHead(200, {
       "content-type": "application/json",
       "cache-control": "no-store",
     });
-    res.end(JSON.stringify({ ok: true, id, state }));
+    res.end(JSON.stringify({ ok: true, id, state, ...(adrFile === undefined ? {} : { adrFile }) }));
     void queueRebuild();
   }
 

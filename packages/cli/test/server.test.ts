@@ -32,7 +32,7 @@ import {
   startMapServer,
   stopStaleServer,
 } from "../src/server.js";
-import { addCaptureSuggestions, readCaptures } from "../src/store/captures.js";
+import { addCandidates, readCaptures } from "../src/store/captures.js";
 import { atomicWrite } from "../src/store/fs.js";
 import { readInboxDismissed } from "../src/store/inbox-state.js";
 import { readMapView } from "../src/store/map-view.js";
@@ -990,7 +990,7 @@ describe("inbox dismiss endpoint (Story 11.1)", () => {
   });
 });
 
-describe("captures state endpoint (Story 15.1)", () => {
+describe("decision candidate endpoint", () => {
   function stateWrite(
     server: MapServer,
     token: string,
@@ -1004,24 +1004,44 @@ describe("captures state endpoint (Story 15.1)", () => {
     });
   }
 
-  async function suggested(): Promise<string> {
-    const [item] = await addCaptureSuggestions(root, "s1", [{ text: "write the docs" }], {
-      now: T0,
-    });
+  async function suggested(title = "Queries live in src/db"): Promise<string> {
+    // The project is its own repository, so the ADR lands inside it.
+    await promisify(execFile)("git", ["init", "-q", root]);
+    const [item] = await addCandidates(
+      root,
+      "s1",
+      [
+        {
+          title,
+          context: "why",
+          decision: "Only src/db talks to the database.",
+          consequences: "",
+          scope: ["src/db/**"],
+          sources: [],
+        },
+      ],
+      T0,
+    );
     return item?.id as string;
   }
 
-  it("accepts a suggestion and closes an open item", async () => {
+  it("accepts a candidate into a proposed ADR and dismisses another", async () => {
     const id = await suggested();
+    const other = await suggested("Second");
     const server = await start();
     const token = await panelToken(server);
-    const accept = await stateWrite(server, token, { dir: root, id, state: "open" });
+    const accept = await stateWrite(server, token, { dir: root, id, state: "accepted" });
     expect(accept.status).toBe(200);
-    expect(JSON.parse(accept.body)).toEqual({ ok: true, id, state: "open" });
-    expect((await readCaptures(root)).items[0]?.state).toBe("open");
-    const done = await stateWrite(server, token, { dir: root, id, state: "done" });
-    expect(done.status).toBe(200);
-    expect((await readCaptures(root)).items[0]?.closedAt).toBeTruthy();
+    const adrFile = "docs/adr/0001-queries-live-in-src-db.md";
+    expect(JSON.parse(accept.body)).toEqual({ ok: true, id, state: "accepted", adrFile });
+    expect((await readCaptures(root)).items[0]).toMatchObject({ state: "accepted", adrFile });
+    expect(await readFile(join(root, adrFile), "utf8")).toContain("- Status: proposed");
+    const dismiss = await stateWrite(server, token, { dir: root, id: other, state: "dismissed" });
+    expect(JSON.parse(dismiss.body)).toEqual({ ok: true, id: other, state: "dismissed" });
+    // A candidate already handled is a conflict, and writes no second file.
+    expect((await stateWrite(server, token, { dir: root, id, state: "accepted" })).status).toBe(
+      409,
+    );
   });
 
   it("refuses an unknown id, an impossible jump, a foreign project, a bad token and a bad body", async () => {
@@ -1029,26 +1049,30 @@ describe("captures state endpoint (Story 15.1)", () => {
     const server = await start();
     const token = await panelToken(server);
     expect(
-      (await stateWrite(server, token, { dir: root, id: "c00000000", state: "open" })).status,
+      (await stateWrite(server, token, { dir: root, id: "c00000000", state: "dismissed" })).status,
     ).toBe(404);
-    expect((await stateWrite(server, token, { dir: root, id, state: "done" })).status).toBe(409);
+    // Tasks' Done is gone: nothing to close.
+    expect((await stateWrite(server, token, { dir: root, id, state: "done" })).status).toBe(400);
     expect((await stateWrite(server, token, { dir: root, id, state: "suggested" })).status).toBe(
       400,
     );
     expect(
-      (await stateWrite(server, token, { dir: join(dir, "elsewhere"), id, state: "open" })).status,
+      (await stateWrite(server, token, { dir: join(dir, "elsewhere"), id, state: "dismissed" }))
+        .status,
     ).toBe(403);
-    expect((await stateWrite(server, "nope", { dir: root, id, state: "open" })).status).toBe(403);
-    expect((await stateWrite(server, token, { dir: root, id: "nope", state: "open" })).status).toBe(
-      400,
+    expect((await stateWrite(server, "nope", { dir: root, id, state: "dismissed" })).status).toBe(
+      403,
     );
-    expect((await stateWrite(server, token, { dir: root, state: "open" })).status).toBe(400);
+    expect(
+      (await stateWrite(server, token, { dir: root, id: "nope", state: "dismissed" })).status,
+    ).toBe(400);
+    expect((await stateWrite(server, token, { dir: root, state: "dismissed" })).status).toBe(400);
     expect(
       (
         await stateWrite(
           server,
           token,
-          { dir: root, id, state: "open" },
+          { dir: root, id, state: "dismissed" },
           { "content-type": "text/plain" },
         )
       ).status,
@@ -1058,7 +1082,7 @@ describe("captures state endpoint (Story 15.1)", () => {
         await stateWrite(
           server,
           token,
-          { dir: root, id, state: "open" },
+          { dir: root, id, state: "dismissed" },
           { origin: "http://evil.example" },
         )
       ).status,
@@ -1070,8 +1094,14 @@ describe("captures state endpoint (Story 15.1)", () => {
     const server = await start();
     const token = await panelToken(server);
     expect(
-      (await stateWrite(server, token, { dir: root, id, state: "open", pad: "x".repeat(5000) }))
-        .status,
+      (
+        await stateWrite(server, token, {
+          dir: root,
+          id,
+          state: "dismissed",
+          pad: "x".repeat(5000),
+        })
+      ).status,
     ).toBe(413);
     expect(
       (
@@ -1085,7 +1115,9 @@ describe("captures state endpoint (Story 15.1)", () => {
     // A directory where the store should be: the read fails, the route must not crash.
     await rm(projectPaths(root).captures, { force: true });
     await mkdir(projectPaths(root).captures, { recursive: true });
-    expect((await stateWrite(server, token, { dir: root, id, state: "open" })).status).toBe(500);
+    expect((await stateWrite(server, token, { dir: root, id, state: "dismissed" })).status).toBe(
+      500,
+    );
   });
 });
 

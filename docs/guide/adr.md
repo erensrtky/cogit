@@ -3,8 +3,9 @@
 Some decisions outlive the conversation that made them: "only the repository layer talks to
 the database", "responses follow JSON:API". Many projects keep these as architecture decision
 records (ADRs) in the repository. cogit reads them and shows them next to the code they
-cover, so a line is not undone without knowing the decision it lives under. cogit never
-writes, edits or checks an ADR.
+cover, so a line is not undone without knowing the decision it lives under. cogit can also
+write a new ADR for you, but only ever as `proposed`: moving it to `accepted`, editing it
+later and committing it stay with you.
 
 A repository without ADRs sees no change: `why` and `pr` print exactly what they did before.
 
@@ -60,3 +61,56 @@ cogit adr --json
 `status`, `scope`, `supersedes`, `format` (`start-project`, `madr` or `nygard`) and `origin`
 (`messageId`, `label`, `sessionId`, `title`, or `null` when no recorded thought is behind the
 first commit).
+
+## Writing an ADR
+
+You do not need to know the format. Ask the agent to "record this as a decision" or "write an
+ADR": the `cogit:adr` skill (in the Claude Code and Codex plugins) picks the lasting decisions
+from the conversation, shows you a draft and, once you say yes, writes it with `cogit adr new`.
+It never commits.
+
+The commands behind it:
+
+```
+cogit adr format
+cogit adr new "Only the repository layer reaches the database" --scope "src/db/**,src/**/repo.ts" <<'EOF'
+## Context
+Queries were spread over the handlers.
+## Decision
+Only src/db talks to the database.
+## Consequences
+A new query means a new repository function.
+EOF
+cogit adr lint docs/adr/0003-only-the-repository-layer-reaches-the-database.md
+```
+
+- `adr format` prints the format and its rules; skills and agents read them from here.
+- `adr new "<title>"` writes the next number as `proposed` and prints the file's path. The
+  sections come on stdin (`## Context`, `## Decision`, `## Consequences`, optionally
+  `## Check`); without them it writes empty sections. `--scope` takes comma-separated globs,
+  `--supersedes` the numbers it replaces (the old ADR's status is yours to change). It writes
+  into the repository's ADR folder (`docs/adr`, `docs/decisions` or `doc/adr`; `docs/adr` is
+  created when there is none) and in the format most of its ADRs use, so a MADR repository
+  gets MADR. Without ADRs the format is start-project's, with English names. Two calls at once
+  never get the same number.
+- `adr lint <file>` exits 1 when the title, the status or the decision is missing, the
+  status is unknown, the file name is not `NNNN-name.md` or the number is taken. A scope glob
+  that matches no file in the repository is a warning. cogit never runs the `## Check`
+  command; that is your test suite's job.
+
+All three take `-C <dir>`.
+
+## Decision candidates
+
+With the `captures` setting on, cogit also proposes ADRs on its own: when a session that changed
+code ends, the side model looks for the lasting decisions it made (see
+[Decisions](map.md#decisions) on the map). They wait until you act:
+
+```
+cogit adr candidates          # what waits, and what you accepted
+cogit adr accept c1a2b3c4     # writes it with adr new's writer, as proposed; prints the file
+cogit adr dismiss c1a2b3c4    # never proposed again
+```
+
+`adr candidates --json` prints the store (`{ schema, items }`). The map's **Accept** writes the
+same file through the same function; the map server writes nothing else into a repository.

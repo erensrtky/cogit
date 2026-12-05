@@ -35,6 +35,7 @@ async function builtRepo(): Promise<string> {
     "packages/cli/hooks/hooks.json": "{}\n",
     "packages/cli/hooks/codex.json": "{}\n",
     "packages/cli/skills/record/SKILL.md": "skill\n",
+    "packages/cli/skills/adr/SKILL.md": "adr skill\n",
     "packages/cli/src/cli.ts": "source\n",
   };
   for (const [rel, text] of Object.entries(files)) {
@@ -68,6 +69,7 @@ describe("build-plugin-branch", () => {
       "claude/README.md",
       "claude/dist/cli.js",
       "claude/hooks/hooks.json",
+      "claude/skills/adr/SKILL.md",
       "claude/skills/record/SKILL.md",
       "codex/.codex-plugin/plugin.json",
       "codex/LICENSE",
@@ -77,6 +79,7 @@ describe("build-plugin-branch", () => {
       "dist/cli.js",
       "hooks/codex.json",
       "hooks/hooks.json",
+      "skills/adr/SKILL.md",
       "skills/record/SKILL.md",
     ]);
     expect(git(root, "log", "--format=%s", "plugin")).toBe("plugin v1.2.3");
