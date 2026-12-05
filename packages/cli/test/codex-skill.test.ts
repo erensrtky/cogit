@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { codexCli, codexSkill, run } from "../../../scripts/codex-skill.mjs";
 import { tempDir } from "./helpers.js";
 
-const source = () => readFile(new URL("../skills/record/SKILL.md", import.meta.url), "utf8");
+const source = (name = "record") =>
+  readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), "utf8");
 
 describe("Codex's record skill", () => {
   it("turns Claude Code's variables into what a Codex shell has", async () => {
@@ -37,13 +38,43 @@ describe("Codex's record skill", () => {
     );
   });
 
-  it("writes the copy for the package's version into dist", async () => {
+  it("turns the adr skill too, which needs no session", async () => {
+    const text: string = codexSkill(await source("adr"), "1.5.0", "adr");
+    const cli = "${CODEX_HOME:-$HOME/.codex}/plugins/cache/cogit/cogit/1.5.0/dist/cli.js";
+    expect(text).not.toMatch(/CLAUDE_|^!`|allowed-tools/m);
+    expect(text).toContain(
+      `Run this first and read its output:\n\n\`\`\`sh\nnode "${cli}" adr format\n`,
+    );
+    expect(text).toContain(`node "${cli}" adr new "<title>" --scope "<glob>,<glob>" -C .`);
+    expect(text).toContain("`<plugin>/dist/codex-skills/adr/SKILL.md`");
+    expect(text.startsWith("---\nname: adr\n")).toBe(true);
+    expect(() => codexSkill("---\nallowed-tools: x\n---\n!`a`\n", "1", "adr")).toThrow(
+      /no longer in SKILL.md/,
+    );
+    expect(() =>
+      codexSkill(
+        '---\nallowed-tools: x\n---\n!`a`\n"${CLAUDE_PLUGIN_ROOT}/dist/cli.js"\n',
+        "1",
+        "adr",
+      ),
+    ).toThrow(/no `# ` heading/);
+  });
+
+  it("writes a copy of every skill for the package's version into dist", async () => {
     const pkg = await tempDir();
-    await mkdir(join(pkg, "skills", "record"), { recursive: true });
     await writeFile(join(pkg, "package.json"), JSON.stringify({ version: "2.0.0" }));
-    await writeFile(join(pkg, "skills", "record", "SKILL.md"), await source());
-    const target: string = run(pkg);
-    expect(target).toBe(join(pkg, "dist", "codex-skills", "record", "SKILL.md"));
-    expect(await readFile(target, "utf8")).toContain("/cogit/cogit/2.0.0/dist/cli.js");
+    for (const name of ["record", "adr"]) {
+      await mkdir(join(pkg, "skills", name), { recursive: true });
+      await writeFile(join(pkg, "skills", name, "SKILL.md"), await source(name));
+    }
+    // A folder without a skill is not one.
+    await mkdir(join(pkg, "skills", "notes"), { recursive: true });
+    const targets: string[] = run(pkg);
+    expect(targets).toEqual([
+      join(pkg, "dist", "codex-skills", "adr", "SKILL.md"),
+      join(pkg, "dist", "codex-skills", "record", "SKILL.md"),
+    ]);
+    for (const target of targets)
+      expect(await readFile(target, "utf8")).toContain("/cogit/cogit/2.0.0/dist/cli.js");
   });
 });

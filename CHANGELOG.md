@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - cogit reads the repository's architecture decision records (`docs/adr`, `docs/decisions`, `doc/adr`; start-project, MADR and Nygard formats). `cogit why` lists the ADRs whose scope covers the file, `cogit pr` gets a "Decisions this PR falls under" section (and an optional `adrs` field in `--json`), and the new `cogit adr` lists every ADR with the thought behind it (`--json` too). Repositories without ADRs see no change.
+- `cogit adr new "<title>"` writes the next ADR as `proposed` (sections from stdin, `--scope`, `--supersedes`) in the repository's own ADR folder and format, `cogit adr lint <file>` checks an ADR's form (exit 1 on an error) and `cogit adr format` prints the rules. The new `cogit:adr` skill, in the Claude Code and Codex plugins, drafts ADRs from the conversation and writes them once you approve; cogit never accepts or commits an ADR.
 
 ### Changed
 - The map runs on React Flow 13 (`@xyflow/react` 12 → 13). Nothing changes on screen: the map's controls still follow the theme switch, and on System they follow your browser's light or dark preference.

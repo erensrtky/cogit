@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Command, InvalidArgumentError, Option } from "commander";
 import pkg from "../package.json" with { type: "json" };
-import { adr } from "./commands/adr.js";
+import { adr, adrFormat, adrLint, adrNew } from "./commands/adr.js";
 import { backfillTail } from "./commands/backfill.js";
 import { blame } from "./commands/blame.js";
 import { buildProject } from "./commands/build.js";
@@ -77,6 +77,15 @@ export function positiveCount(value: string): number {
 /** The `Examples:` block every user-facing command carries in `--help` (Story 10.2). */
 function examples(...commands: string[]): string {
   return `\nExamples:\n${commands.map((command) => `  $ ${command}`).join("\n")}\n`;
+}
+
+/**
+ * `-C` of a subcommand whose parent has its own `-C` (`cogit adr new … -C dir`):
+ * Commander gives the option to whichever command parses it first.
+ */
+function subcommandDir(cmd: Command): string {
+  const own = cmd.opts<{ dir?: string }>().dir;
+  return own ?? cmd.parent?.opts<{ dir?: string }>().dir ?? ".";
 }
 
 /**
@@ -178,19 +187,74 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
       }),
     );
 
-  program
+  const adrCommand = program
     .command("adr")
     .description("list the repository's ADRs with the conversation behind each")
     .helpGroup("Read:")
     .argument("[dir]", "project directory", ".")
     .option("-C, --dir <dir>", "project directory (same as the positional)")
     .option("--json", "print JSON instead of text")
-    .addHelpText("after", examples("cogit adr", "cogit adr --json"))
+    .addHelpText(
+      "after",
+      examples(
+        "cogit adr",
+        "cogit adr --json",
+        'cogit adr new "Only the repository layer reaches the database" --scope "src/db/**"',
+        "cogit adr lint docs/adr/0003-only-the-repository-layer.md",
+      ),
+    )
     .action(
       run(async (dir: string, opts: { dir?: string; json?: boolean }) => {
         const io = makeIo(false);
         await readyToRead(opts.dir ?? dir, io);
         await adr({ dir: opts.dir ?? dir, io, ...(opts.json === true ? { json: true } : {}) });
+      }),
+    );
+
+  adrCommand
+    .command("format")
+    .description("print the ADR format and its rules")
+    .action(() => adrFormat(makeIo(false)));
+
+  adrCommand
+    .command("new")
+    .description("write the next ADR as proposed; the sections come on stdin")
+    .argument("<title>", "the decision, one line")
+    .option("-C, --dir <dir>", "project directory")
+    .option("--scope <globs>", "the files the decision binds, comma-separated globs")
+    .option("--supersedes <ids>", "the ADR numbers it replaces, comma-separated")
+    .action(
+      run(async (title: string, opts: { scope?: string; supersedes?: string }, cmd: Command) => {
+        // A terminal has no body to give: empty sections then, instead of waiting for one.
+        const terminal = process.stdin.isTTY === true;
+        const body = await (deps.stdin ?? (terminal ? async () => "" : readStdin))();
+        await adrNew({
+          dir: subcommandDir(cmd),
+          io: makeIo(false),
+          title,
+          body,
+          ...(opts.scope === undefined ? {} : { scope: opts.scope }),
+          ...(opts.supersedes === undefined ? {} : { supersedes: opts.supersedes }),
+        });
+      }),
+    );
+
+  adrCommand
+    .command("lint")
+    .description("check an ADR's form (title, status, decision); exits 1 on an error")
+    .argument("<file>", "the ADR file")
+    .option("-C, --dir <dir>", "project directory")
+    .action(
+      run(async (file: string, _opts: unknown, cmd: Command) => {
+        const result = await adrLint({ dir: subcommandDir(cmd), io: makeIo(false), file });
+        if (result.errors.length > 0) {
+          const setCode =
+            deps.exitCode ??
+            ((code: number) => {
+              process.exitCode = code;
+            });
+          setCode(1);
+        }
       }),
     );
 
