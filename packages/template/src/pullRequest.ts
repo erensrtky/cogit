@@ -55,6 +55,16 @@ export function attentionHeading(count: number): string {
   return `${count} ${count === 1 ? "thing" : "things"} to look at`;
 }
 
+/**
+ * `Suggested, not yet written: 1 rule, 1 decision`, the band's heading over the
+ * candidates of this branch. Merge writes nothing, so the band is the whole
+ * gate.
+ */
+export function candidateHeading(rules: number, decisions: number): string {
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return `Suggested, not yet written: ${count(rules, "rule")}, ${count(decisions, "decision")}`;
+}
+
 /** A layer anchor (`rule-R13`) as the element id the view gives it, apart from the map's other ids. */
 export function domAnchor(anchor: string): string {
   return `pr-${anchor}`;

@@ -1,10 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { agentLabel } from "../../cli/src/view/agent-names.js";
 import { formatChange, isBigChange } from "../../cli/src/view/change.js";
-import { timeSince } from "../../cli/src/view/inbox.js";
 import type {
   LineageViewModel,
-  ViewCapture,
   ViewChatTurn,
   ViewNode,
   ViewSession,
@@ -109,54 +107,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
-  );
-}
-
-const CAPTURE_STATE_LABEL = {
-  suggested: "Suggested",
-  accepted: "Accepted",
-  dismissed: "Dismissed",
-} as const;
-
-/**
- * The decision candidates the session stands for, on its card — the card the
- * session row's badge opens. Read-only: accepting or dismissing stays in the
- * Decisions list, so a stray click here cannot write an ADR.
- * `reveal` changes when the badge asked for the section; the card then brings it
- * into view.
- */
-function CapturedWork({ items, reveal = 0 }: { items: readonly ViewCapture[]; reveal?: number }) {
-  const section = useRef<HTMLElement>(null);
-  // A dismissed item is closed away from the reading view, like in the list.
-  const shown = items
-    .filter((item) => item.state !== "dismissed")
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  useEffect(() => {
-    if (reveal === 0) return;
-    section.current?.scrollIntoView({ block: "nearest" });
-  }, [reveal]);
-  if (shown.length === 0) return null;
-  const now = new Date().toISOString();
-  return (
-    <section className="captured-work" ref={section}>
-      <h3>
-        Decisions <span className="count">{shown.length}</span>
-      </h3>
-      <ul className="drilldown-list capture-here-list">
-        {shown.map((item) => {
-          const age = timeSince(item.updatedAt, now);
-          return (
-            <li key={item.id}>
-              <span className={`capture-state is-${item.state}`}>
-                {CAPTURE_STATE_LABEL[item.state]}
-              </span>{" "}
-              {item.title}
-              {age === "" ? null : <span className="muted"> · {age} ago</span>}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 
@@ -752,16 +702,7 @@ function FileItem({
  * The session's "squash message" (Story 8.7): what the whole session was for,
  * what it got done and what is still open.
  */
-function SessionDetails({
-  model,
-  session,
-  captureReveal = 0,
-}: {
-  model: LineageViewModel;
-  session: ViewSession;
-  /** Changes when the session row's capture badge asked for its section (Story 15.3). */
-  captureReveal?: number;
-}) {
+function SessionDetails({ model, session }: { model: LineageViewModel; session: ViewSession }) {
   const { done, pending } = session.status;
   return (
     <>
@@ -803,10 +744,6 @@ function SessionDetails({
         <h3>Next</h3>
         <p>{session.status.next || "No next step recorded."}</p>
       </section>
-      <CapturedWork
-        items={(model.captures ?? []).filter((item) => item.source.sessionId === session.sessionId)}
-        reveal={captureReveal}
-      />
       <SessionSummary model={model} session={session} />
     </>
   );
@@ -816,7 +753,6 @@ function SessionDetails({
 export function DrillDown({
   model,
   selection,
-  captureReveal = 0,
   onClose,
   onNavigate,
   onOpenFileHistory,
@@ -824,8 +760,6 @@ export function DrillDown({
 }: {
   model: LineageViewModel;
   selection: Selection | null;
-  /** Counts the clicks on a session row's capture badge; the card shows the section (15.3). */
-  captureReveal?: number;
   onClose: () => void;
   /** Moves the selection to another node and reveals it on the map. */
   onNavigate?: (target: OutlineTarget) => void;
@@ -863,7 +797,7 @@ export function DrillDown({
           </button>
         </header>
         <div className="drilldown-body">
-          <SessionDetails model={model} session={session} captureReveal={captureReveal} />
+          <SessionDetails model={model} session={session} />
         </div>
       </aside>
     );

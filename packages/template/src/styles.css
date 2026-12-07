@@ -1617,212 +1617,6 @@ body:has(.map-shell.is-expanded) {
   font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
-/* Captured work (Story 15.1): a short list the user curates, not a plan. */
-.capture-view {
-  width: 340px;
-}
-
-.outline-button.capture-button[aria-pressed="true"] {
-  border-color: var(--capture);
-  color: var(--capture);
-}
-
-.capture-head {
-  border-bottom-color: var(--capture);
-}
-
-.capture-title {
-  color: var(--capture);
-}
-
-.capture-badge {
-  color: var(--capture);
-  border-color: var(--capture);
-}
-
-.capture-note {
-  margin: 0;
-  padding: 4px 10px 6px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-/* A task marker, so the list reads as tasks, not as message rows. */
-.capture-task-mark {
-  margin-right: 6px;
-  color: var(--muted);
-}
-
-.capture-list {
-  margin: 0;
-  padding: 0 4px;
-  list-style: none;
-}
-
-.capture-section {
-  padding: 2px 2px 4px;
-}
-
-.capture-heading {
-  margin: 6px 4px 2px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.capture-done > summary.capture-heading {
-  cursor: pointer;
-}
-
-/* The note after a section heading: same line, not a second uppercase label. */
-.capture-hint {
-  text-transform: none;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.capture-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 2px 0;
-  padding: 6px 8px;
-  border-left: 2px solid var(--capture);
-  border-radius: 0 5px 5px 0;
-  font-size: 12px;
-}
-
-.capture-row:hover {
-  background: var(--hover);
-}
-
-.capture-row.is-active {
-  background: var(--active);
-  outline: 1px solid var(--capture);
-}
-
-.capture-open {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 0;
-  color: var(--text);
-  background: none;
-  border: 0;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.capture-actions {
-  display: flex;
-  flex: none;
-  gap: 4px;
-}
-
-.capture-action {
-  padding: 1px 6px;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.capture-action:hover {
-  color: var(--text);
-  border-color: var(--capture);
-}
-
-.capture-action.is-accept {
-  color: var(--capture);
-  border-color: var(--capture);
-}
-
-.capture-error {
-  margin: 0;
-  padding: 2px 10px 6px;
-  font-size: 11px;
-}
-
-.capture-text {
-  overflow-wrap: anywhere;
-}
-
-/* A candidate's decision, and its scope or the ADR it became. */
-.capture-decision {
-  color: var(--muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.capture-scope,
-.capture-adr {
-  color: var(--muted);
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-/* The badge on the session row that opens its decision candidates. */
-.capture-mark {
-  flex: none;
-  padding: 0 5px;
-  color: var(--capture);
-  background: none;
-  border: 1px solid var(--capture);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 16px;
-  cursor: pointer;
-}
-
-.capture-mark:hover {
-  color: var(--bg);
-  background: var(--capture);
-}
-
-.capture-state {
-  display: inline-block;
-  padding: 0 5px;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.capture-state.is-suggested {
-  color: var(--capture);
-  border-color: var(--capture);
-}
-
-.capture-here-list li {
-  margin: 3px 0;
-}
-
-.capture-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.capture-label {
-  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-}
-
 /* The map draws its own git graph; React Flow only pans, zooms and frames it. */
 .map-node .git-graph {
   margin: 0;
@@ -4009,6 +3803,29 @@ a.home-day:hover {
 .pr-band ul {
   margin: 0;
   padding-left: 18px;
+}
+
+/* Suggested candidates: rules and decisions the branch made, written from here. */
+.pr-band-candidates {
+  border-color: var(--capture);
+}
+
+.pr-band-candidates li {
+  margin: 4px 0;
+}
+
+.pr-candidate-kind {
+  display: inline-block;
+  min-width: 4.6em;
+  color: var(--capture);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.outline-button.pr-candidate-write {
+  margin-left: 8px;
 }
 
 .pr-band-empty {

@@ -178,9 +178,11 @@ export async function saveDismiss(
 }
 
 /**
- * Moves one captured item to a state the user chose (Story 15.1). The list is
- * local to the project, so this needs the local server; over `file://` the row
- * only says so. The server allows only the user's transitions.
+ * Writes one candidate from the Pull request view: a decision becomes a
+ * `proposed` ADR, a rule a line in the rules file. The store is local to the
+ * project, so this needs the local server; over `file://` the button is not
+ * offered. The server allows only the user's transitions. Answers with the
+ * file it wrote.
  */
 export async function saveCaptureState(
   dir: string,
@@ -195,11 +197,15 @@ export async function saveCaptureState(
   });
   if (!response.ok) {
     const text = (await response.text()).trim();
-    throw new Error(text || `could not save the decision (HTTP ${response.status})`);
+    throw new Error(text || `could not write the candidate (HTTP ${response.status})`);
   }
-  // Accepting answers with the ADR file it wrote.
-  const body = (await response.json().catch(() => ({}))) as { adrFile?: unknown };
-  return typeof body.adrFile === "string" ? body.adrFile : undefined;
+  // Accepting answers with the ADR or rules file it wrote.
+  const body = (await response.json().catch(() => ({}))) as {
+    adrFile?: unknown;
+    ruleFile?: unknown;
+  };
+  const file = body.adrFile ?? body.ruleFile;
+  return typeof file === "string" ? file : undefined;
 }
 
 /**

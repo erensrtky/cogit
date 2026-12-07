@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { ViewPullRequest } from "../../cli/src/view/model.js";
+import type { ViewPrCandidate, ViewPullRequest } from "../../cli/src/view/model.js";
 import { type CopyState, copyText } from "./clipboard.js";
-import { loadPullRequest } from "./data.js";
+import { loadPullRequest, saveCaptureState } from "./data.js";
 import { formatStamp } from "./format.js";
 import { MermaidDiagram } from "./MermaidDiagram.js";
 import {
   attentionHeading,
+  candidateHeading,
   domAnchor,
   pullRequestCounts,
   pullRequestState,
@@ -87,17 +88,19 @@ export function PullRequestView({
       : asked.status === "failed"
         ? `Could not ask cogit for the branch now; this is the branch as of ${formatStamp(builtAt)}.`
         : `As of ${formatStamp(builtAt)}, when this page was built.`;
-  return <PullRequestBody pr={shown} note={note} onSelect={onSelect} />;
+  return <PullRequestBody pr={shown} note={note} onSelect={onSelect} live={live} />;
 }
 
 function PullRequestBody({
   pr,
   note,
   onSelect,
+  live,
 }: {
   pr: ViewPullRequest | undefined;
   note: string | undefined;
   onSelect: (sessionId: string, messageId: string) => void;
+  live?: { dir: string; token: string } | undefined;
 }) {
   const [copy, setCopy] = useState<CopyState>("idle");
   const state = pullRequestState(pr);
@@ -162,6 +165,8 @@ function PullRequestBody({
           </ul>
         </section>
       ) : null}
+
+      <CandidateBand candidates={state.pr.candidates ?? []} live={live} />
 
       <AttentionBand model={model} />
 
@@ -239,6 +244,78 @@ function goTo(anchor: string): void {
   target.scrollIntoView({ block: "center", behavior: "smooth" });
   target.classList.add("pr-flash");
   window.setTimeout(() => target.classList.remove("pr-flash"), 1400);
+}
+
+/**
+ * The candidates of this branch: a decision or rule the session settled on but
+ * no one has written yet. Writing one is the human gate; merging a branch that
+ * kept its candidates writes nothing, and a merged branch is not shown here
+ * again. Over `file://` there is no server to write through, so the buttons are
+ * left out.
+ */
+function CandidateBand({
+  candidates,
+  live,
+}: {
+  candidates: readonly ViewPrCandidate[];
+  live?: { dir: string; token: string } | undefined;
+}) {
+  const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [written, setWritten] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const shown = candidates.filter((candidate) => !done.has(candidate.id));
+  if (shown.length === 0) return null;
+  const rules = shown.filter((candidate) => candidate.kind === "rule").length;
+  const decisions = shown.length - rules;
+  const write = (candidate: ViewPrCandidate): void => {
+    if (live === undefined) return;
+    setBusy(candidate.id);
+    setError(null);
+    void saveCaptureState(live.dir, candidate.id, "accepted", live.token).then(
+      (file) => {
+        setBusy(null);
+        setDone((previous) => new Set([...previous, candidate.id]));
+        setWritten(file ?? null);
+      },
+      (err: Error) => {
+        setBusy(null);
+        setError(err.message);
+      },
+    );
+  };
+  return (
+    <section className="pr-band pr-band-candidates">
+      <h3>{candidateHeading(rules, decisions)}</h3>
+      <ul>
+        {shown.map((candidate) => (
+          <li key={candidate.id} className={`pr-candidate pr-candidate-${candidate.kind}`}>
+            <span className="pr-candidate-kind">
+              {candidate.kind === "rule" ? "Rule" : "Decision"}
+            </span>{" "}
+            {candidate.title}
+            {live === undefined ? null : (
+              <button
+                type="button"
+                className="outline-button pr-candidate-write"
+                disabled={busy === candidate.id}
+                title={
+                  candidate.kind === "rule"
+                    ? "Append this rule to the rules file"
+                    : "Write this decision as a proposed ADR"
+                }
+                onClick={() => write(candidate)}
+              >
+                {busy === candidate.id ? "Writing…" : "Write"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {written === null ? null : <p className="muted">Wrote {written}.</p>}
+      {error === null ? null : <p className="muted">{error}</p>}
+    </section>
+  );
 }
 
 /** The band: what asks to be looked at, each line taking you to its layer. */

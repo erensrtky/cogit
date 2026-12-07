@@ -85,6 +85,18 @@ describe("the Pull request view", () => {
     expect(html).toContain('id="pr-thought-m4"');
   });
 
+  it("shows this branch's suggested candidates above the band", () => {
+    const html = render(ready);
+    expect(html).toContain("Suggested, not yet written: 1 rule, 1 decision");
+    expect(html).toContain("The map reads its data from the page, never from a fetch.");
+    expect(html).toContain("Only the template layer writes the map&#x27;s HTML.");
+    expect(html.indexOf("Suggested, not yet written")).toBeLessThan(
+      html.indexOf("5 things to look at"),
+    );
+    // A saved page has no server to write through, so no button.
+    expect(html).not.toContain(">Write<");
+  });
+
   it("says there is nothing to look at when the band is empty", () => {
     const html = render({ ...ready, model: { ...ready.model, attention: [], rules: [] } });
     expect(html).toContain("Nothing to look at.");

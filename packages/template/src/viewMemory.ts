@@ -8,7 +8,7 @@
 
 export interface ViewMemory {
   layout?: "git" | "graph" | "pr" | "home";
-  panel?: "outline" | "files" | "tasks" | "none";
+  panel?: "outline" | "files" | "none";
   graphFocus?: string | null;
   showFiles?: boolean;
   showCommits?: boolean;

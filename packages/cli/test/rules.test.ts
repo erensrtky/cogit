@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
-import { collectRules, type RulesList } from "../src/commands/rules.js";
+import { collectRules, type RulesList, rulesAdd } from "../src/commands/rules.js";
 import { createProgram } from "../src/program.js";
 import {
   checkRules,
@@ -14,9 +14,10 @@ import {
   readRuleTags,
   reportRules,
   tagIdsInLine,
+  writeRule,
 } from "../src/rules.js";
 import { Config } from "../src/schema/config.js";
-import { envFor, fakeIo, tempDir } from "./helpers.js";
+import { envFor, fakeIo, noGitDir, tempDir } from "./helpers.js";
 
 const run = promisify(execFile);
 // Built, not written out, so this file never tags a rule of the repository it lives in.
@@ -279,5 +280,58 @@ describe("cogit rules", () => {
     );
     expect(clean.lines).toEqual(["docs/rules.md: no problems."]);
     expect(after).toEqual([]);
+  });
+
+  it("adds a rule with the next number, creating the file", async () => {
+    const io = fakeIo(env);
+    await createProgram(() => io).parseAsync(
+      ["rules", "add", "Prices are stored in cents.", "-C", root],
+      { from: "user" },
+    );
+    expect(io.lines).toEqual(["docs/rules.md"]);
+    expect(await readFile(join(root, "docs/rules.md"), "utf8")).toBe(
+      "# Rules\n\n- R1: Prices are stored in cents.\n",
+    );
+    const second = fakeIo(env);
+    await createProgram(() => second).parseAsync(
+      ["rules", "add", "An end cannot come before the start.", "--source", "ADR-0004", "-C", root],
+      { from: "user" },
+    );
+    expect(await readFile(join(root, "docs/rules.md"), "utf8")).toBe(
+      "# Rules\n\n- R1: Prices are stored in cents.\n- R2: An end cannot come before the start. (ADR-0004)\n",
+    );
+  });
+
+  it("numbers above the largest id the file already has", async () => {
+    await write({ "docs/rules.md": "# Rules\n\n- R7: seven\n" });
+    expect(await writeRule(root, "Eight.")).toEqual({
+      file: "docs/rules.md",
+      id: "R8",
+      line: "- R8: Eight.",
+    });
+  });
+
+  it("gives writers that meet no duplicate number", async () => {
+    const written = await Promise.all(
+      Array.from({ length: 5 }, (_, index) => writeRule(root, `Number ${index}.`)),
+    );
+    expect(written.map((rule) => rule.id).sort()).toEqual(["R1", "R2", "R3", "R4", "R5"]);
+    expect((await readFile(join(root, "docs/rules.md"), "utf8")).match(/- R\d+:/g)).toHaveLength(5);
+  });
+
+  it("refuses an id pattern it cannot number", async () => {
+    await expect(
+      writeRule(root, "x", undefined, { ...DEFAULT_RULES, idPattern: "REQ-\\d+" }),
+    ).rejects.toThrow("R\\d+");
+  });
+
+  it("turns a refused write into a CLI error", async () => {
+    await expect(rulesAdd({ dir: root, io: fakeIo(env), text: "  " })).rejects.toThrow(
+      "a rule needs text",
+    );
+    const outside = await noGitDir();
+    await expect(rulesAdd({ dir: outside, io: fakeIo(env), text: "x" })).rejects.toThrow(
+      "not in a git repository",
+    );
   });
 });

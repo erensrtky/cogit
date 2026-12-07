@@ -1,8 +1,11 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { globToRegExp } from "./adr.js";
+import { withLock } from "./store/lock.js";
 
 const exec = promisify(execFile);
 
@@ -304,4 +307,79 @@ export function ruleIdsInText(text: string, idPattern: string): string[] {
 export function ruleLine(rule: Pick<Rule, "id" | "text" | "source">): string {
   const text = rule.text.replace(/\s+/g, " ").trim();
   return `${rule.id} ${text}${rule.source === undefined ? "" : ` (${rule.source})`}`;
+}
+
+/** What `writeRule` added: the file (repository-relative), the id and the line. */
+export interface WrittenRule {
+  file: string;
+  id: string;
+  /** The line appended to the file, without the trailing newline. */
+  line: string;
+}
+
+/**
+ * The next rule number: one above the largest `R<n>` the file holds. Only that
+ * form can be numbered (`add` refuses another id pattern rather than guess).
+ */
+export function nextRuleNumber(rules: readonly Rule[]): number {
+  let max = 0;
+  for (const rule of rules) {
+    const match = /^R(\d+)$/.exec(rule.id);
+    if (match !== null) max = Math.max(max, Number(match[1]));
+  }
+  return max + 1;
+}
+
+/**
+ * A lock shared by every cogit process that writes the same rules file. It
+ * lives in the temp folder, so `rules add` leaves no lock behind in a
+ * repository that has not run `cogit init`; the file's absolute path names it.
+ */
+function rulesLock(file: string): string {
+  const digest = createHash("sha256").update(file).digest("hex").slice(0, 16);
+  return join(tmpdir(), "cogit-locks", `rules-${digest}.lock`);
+}
+
+/**
+ * Appends one rule to the repository's rules file as `- R7: text (source)`,
+ * creating the file (with a `# Rules` heading) when it is absent. The number is
+ * one above the largest `R<n>` the file has, and the write runs under a lock so
+ * two writers never mint the same one. The path and the id pattern come from
+ * the `rules` setting; an id pattern other than `R\d+` is refused, since no
+ * number can be read off it. The caller commits; this writes only the file.
+ */
+export async function writeRule(
+  gitRoot: string,
+  text: string,
+  source?: string | undefined,
+  settings: RulesSettings = DEFAULT_RULES,
+): Promise<WrittenRule> {
+  if (settings.idPattern !== "R\\d+")
+    throw new Error(
+      `\`cogit rules add\` needs the id pattern R\\d+; ${settings.idPattern} has no number to take`,
+    );
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean === "") throw new Error("a rule needs text");
+  const from = (source ?? "").replace(/\s+/g, " ").trim();
+  const file = join(gitRoot, settings.path);
+  return withLock(
+    rulesLock(file),
+    async () => {
+      const current = await readFile(file, "utf8").catch(() => undefined);
+      const parsed =
+        current === undefined ? { rules: [] } : parseRules(current, settings.idPattern);
+      const id = `R${nextRuleNumber(parsed.rules)}`;
+      const line = `- ${id}: ${clean}${from === "" ? "" : ` (${from})`}`;
+      const body =
+        current === undefined
+          ? `# Rules\n\n${line}\n`
+          : current === "" || current.endsWith("\n")
+            ? `${current}${line}\n`
+            : `${current}\n${line}\n`;
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, body, "utf8");
+      return { file: settings.path, id, line };
+    },
+    { timeoutMs: 5000 },
+  );
 }

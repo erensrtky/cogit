@@ -1,5 +1,5 @@
 import { type ChatTurn, findSession } from "../agents/index.js";
-import { distillAtClose } from "../captures.js";
+import { currentBranch, distillAtClose } from "../captures.js";
 import type { Io } from "../io.js";
 import { hashTurns, upgradeSessionIds } from "../messages.js";
 import { parseMessageRef } from "../schema/common.js";
@@ -463,8 +463,13 @@ export async function closeSession(
   );
   const payload = closePayload(answer, closing, record, { status });
   await sessionWrite({ dir: root, by: "side" }, io, async () => JSON.stringify(payload));
-  // One more side call looks for lasting decisions to propose as ADRs. It reads
-  // the record as just written, so it needs the close pass to have landed.
+  // One more side call looks for lasting decisions and rules to propose. It
+  // reads the record as just written, so it needs the close pass to have
+  // landed; the branch is the one the session ran on, so the candidates are
+  // offered only in that branch's pull request.
   const closed = await loadSession(root, sessionId);
-  if (closed.found && closed.ok) await distillAtClose(root, closed.data, io);
+  if (closed.found && closed.ok) {
+    const cwd = (await agent.readSessionCwd(file)) ?? root;
+    await distillAtClose(root, closed.data, io, { branch: await currentBranch(cwd, io.env) });
+  }
 }

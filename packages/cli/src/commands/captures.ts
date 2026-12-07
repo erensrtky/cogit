@@ -1,4 +1,5 @@
-import { distillSession, formatProposal } from "../captures.js";
+import { findSession } from "../agents/index.js";
+import { currentBranch, distillSession, formatProposal } from "../captures.js";
 import { findGitRoot } from "../git.js";
 import { CliError, type Io } from "../io.js";
 import {
@@ -61,8 +62,10 @@ function itemLines(item: CaptureItem, titles: ReadonlyMap<string, string>, now: 
   const source = titles.get(item.source.sessionId) ?? item.source.sessionId;
   const age = timeSince(item.updatedAt, now);
   const meta = age === "" ? source : `${source} · ${age} ago`;
-  const lines = [`${item.id}  ${oneLine(item.title)}  (${meta})`];
-  if (item.state === "accepted" && item.adrFile !== undefined) lines.push(`  → ${item.adrFile}`);
+  const kind = item.kind === "rule" ? "rule  " : "";
+  const lines = [`${item.id}  ${kind}${oneLine(item.title)}  (${meta})`];
+  const written = item.adrFile ?? item.ruleFile;
+  if (item.state === "accepted" && written !== undefined) lines.push(`  → ${written}`);
   else if (item.scope.length > 0) lines.push(`  scope: ${item.scope.join(", ")}`);
   return lines;
 }
@@ -110,7 +113,7 @@ function userError(err: unknown, id: string): never {
   throw err;
 }
 
-/** `cogit adr accept <id>`: writes the candidate as a `proposed` ADR and prints its path. */
+/** `cogit adr accept <id>`: writes a decision as a `proposed` ADR, a rule into the rules file, and prints the path. */
 export async function acceptCandidateCommand(
   dir: string,
   id: string,
@@ -118,9 +121,10 @@ export async function acceptCandidateCommand(
 ): Promise<CaptureItem> {
   const root = await openProject(dir);
   const gitRoot = (await findGitRoot(root)) ?? root;
+  const settings = (await loadConfig(io.env)).rules;
   try {
-    const item = await acceptCandidate(root, gitRoot, id, io.now());
-    io.out(item.adrFile as string);
+    const item = await acceptCandidate(root, gitRoot, id, io.now(), settings);
+    io.out(item.adrFile ?? item.ruleFile ?? "");
     return item;
   } catch (err) {
     return userError(err, id);
@@ -180,9 +184,15 @@ async function distillOne(
     opts.io.out(`session ${session.sessionId} touched no file; nothing to look at`);
     return;
   }
+  // The branch the session ran on, read where it ran: the candidate is offered
+  // only in that branch's pull request.
+  const found = await findSession(entry.session.sessionId, opts.io.env);
+  const cwd = found === null ? root : ((await found.agent.readSessionCwd(found.file)) ?? root);
+  const branch = await currentBranch(cwd, opts.io.env);
   const result = await distillSession(root, session, {
     io: opts.io,
     agent: entry.session.agent,
+    branch,
     ...(opts.dryRun === undefined ? {} : { dryRun: opts.dryRun }),
     ...(opts.now === undefined ? {} : { now: opts.now }),
   });
@@ -193,13 +203,19 @@ async function distillOne(
   }
   const added = result.added;
   if (added.length === 0) {
-    opts.io.out(`no new decision candidate from session ${session.sessionId}`);
+    opts.io.out(`no new candidate from session ${session.sessionId}`);
     return;
   }
-  opts.io.out(
-    `found ${added.length} decision candidate${added.length === 1 ? "" : "s"} in session ${session.sessionId}`,
-  );
-  for (const item of added) opts.io.out(`  ${item.id}  ${item.title}`);
+  const kinds = added.filter((item) => item.kind === "rule").length;
+  const summary =
+    kinds === 0
+      ? `${added.length} decision candidate${added.length === 1 ? "" : "s"}`
+      : kinds === added.length
+        ? `${added.length} rule candidate${added.length === 1 ? "" : "s"}`
+        : `${added.length} candidates (${kinds} rule${kinds === 1 ? "" : "s"})`;
+  opts.io.out(`found ${summary} in session ${session.sessionId}`);
+  for (const item of added)
+    opts.io.out(`  ${item.id}  ${item.kind === "rule" ? "rule  " : ""}${item.title}`);
 }
 
 /**

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadAdrs } from "../src/adr.js";
 import {
+  currentBranch,
   distillAtClose,
   distillPrompt,
   distillSession,
@@ -41,7 +42,16 @@ import { withLock } from "../src/store/lock.js";
 import { projectPaths } from "../src/store/paths.js";
 import { candidateInput, hasDecisionWork, scopeGlobs } from "../src/view/captures.js";
 import { DATA_ELEMENT_ID } from "../src/view/model.js";
-import { envFor, type FakeIo, fakeIo, pathWith, T0, tempDir, writeFakeClaude } from "./helpers.js";
+import {
+  envFor,
+  type FakeIo,
+  fakeIo,
+  noGitDir,
+  pathWith,
+  T0,
+  tempDir,
+  writeFakeClaude,
+} from "./helpers.js";
 
 const run = promisify(execFile);
 
@@ -150,13 +160,21 @@ describe("the pass's prompt and answer", () => {
   it("names the messages, the globs it may use and what it must not propose again", () => {
     const prompt = distillPrompt(
       input(),
-      { adrs: ["Use JSON:API"], dismissed: ["Tabs over spaces"], known: ["One pool"] },
+      {
+        adrs: ["Use JSON:API"],
+        rules: ["Prices are stored in cents."],
+        dismissed: ["Tabs over spaces"],
+        known: ["One pool"],
+      },
       "auto",
     );
     expect(prompt).toContain("- m1: Move every query into src/db");
     expect(prompt).toContain("    rejected: an ORM: too heavy");
     expect(prompt).toContain("    files: src/db/pool.ts, src/db/users.ts, README.md");
     expect(prompt).toContain("Existing ADRs (never propose these again):\n- Use JSON:API");
+    expect(prompt).toContain(
+      "Existing rules (never propose these again):\n- Prices are stored in cents.",
+    );
     expect(prompt).toContain(
       "Dismissed by the user (never propose these again):\n- Tabs over spaces",
     );
@@ -165,7 +183,7 @@ describe("the pass's prompt and answer", () => {
     expect(prompt).toContain("the conversation's language");
     const bare = distillPrompt(
       candidateInput({ sessionId: "x", title: "", messages: [] }),
-      { adrs: [], dismissed: [], known: [] },
+      { adrs: [], rules: [], dismissed: [], known: [] },
       "Turkish",
     );
     expect(bare).toContain("in Turkish");
@@ -195,6 +213,7 @@ describe("the pass's prompt and answer", () => {
     const drafts = parseDistillAnswer(`\`\`\`json\n${answer}\n\`\`\``, input());
     expect(drafts).toHaveLength(3);
     expect(drafts[0]).toEqual({
+      kind: "decision",
       title: "Only src/db talks to the database",
       context: "why",
       decision: "what",
@@ -203,6 +222,26 @@ describe("the pass's prompt and answer", () => {
       sources: ["m1"],
     });
     expect(parseDistillAnswer('{"candidates": "none"}', input())).toEqual([]);
+    // A rule carries its text and source; no decision body or scope is needed.
+    expect(
+      parseDistillAnswer(
+        JSON.stringify({
+          candidates: [{ kind: "rule", text: "Prices are stored in cents.", source: "ADR-0004" }],
+        }),
+        input(),
+      ),
+    ).toEqual([
+      {
+        kind: "rule",
+        title: "Prices are stored in cents.",
+        context: "",
+        decision: "",
+        consequences: "",
+        scope: [],
+        sources: [],
+        ruleSource: "ADR-0004",
+      },
+    ]);
   });
 
   it("prints a dry run's candidates", () => {
@@ -290,6 +329,85 @@ describe("the candidate store", () => {
     expect(await loadAdrs(root)).toHaveLength(1);
   });
 
+  it("stores a rule with its branch and writes it to the rules file, not an ADR", async () => {
+    const [item] = await addCandidates(
+      root,
+      "s1",
+      [{ kind: "rule", title: "Prices are stored in cents.", ruleSource: "ADR-0004" }],
+      NOW,
+      "feat/x",
+    );
+    expect(item).toMatchObject({
+      kind: "rule",
+      branch: "feat/x",
+      decision: "",
+      ruleSource: "ADR-0004",
+      state: "suggested",
+    });
+    const accepted = await acceptCandidate(root, root, item?.id as string, NOW);
+    expect(accepted).toMatchObject({ state: "accepted", ruleFile: "docs/rules.md" });
+    expect(await readFile(join(root, "docs/rules.md"), "utf8")).toBe(
+      "# Rules\n\n- R1: Prices are stored in cents. (ADR-0004)\n",
+    );
+    expect(await loadAdrs(root)).toHaveLength(0);
+  });
+
+  it("reads a schema 3 file from before kind and branch with their defaults", async () => {
+    const paths = projectPaths(root);
+    await mkdir(join(paths.captures, ".."), { recursive: true });
+    await writeFile(
+      paths.captures,
+      JSON.stringify({
+        schema: 3,
+        items: [
+          {
+            id: "c1a2b3c4d",
+            title: "T",
+            context: "",
+            decision: "d",
+            consequences: "",
+            scope: [],
+            sources: [],
+            state: "suggested",
+            source: { sessionId: "s1" },
+            createdAt: T0,
+            updatedAt: T0,
+          },
+        ],
+      }),
+    );
+    const [stored] = (await readCaptures(root)).items;
+    expect(stored).toMatchObject({ kind: "decision", branch: "" });
+  });
+
+  it("reads the branch the session ran on, and stays empty outside git", async () => {
+    const plain = await noGitDir();
+    const gitEnv = { ...envFor(plain), HOME: plain, GIT_CONFIG_NOSYSTEM: "1" };
+    expect(await currentBranch(plain, gitEnv)).toBe("");
+    await run("git", ["-C", plain, "init", "-q", "-b", "feat/x"], { env: gitEnv });
+    await run(
+      "git",
+      [
+        "-C",
+        plain,
+        "-c",
+        "user.email=t@example.com",
+        "-c",
+        "user.name=T",
+        "commit",
+        "--allow-empty",
+        "-q",
+        "-m",
+        "first",
+      ],
+      { env: gitEnv },
+    );
+    expect(await currentBranch(plain, gitEnv)).toBe("feat/x");
+    // A detached HEAD names no branch, so a candidate cannot be placed.
+    await run("git", ["-C", plain, "checkout", "-q", "--detach"], { env: gitEnv });
+    expect(await currentBranch(plain, gitEnv)).toBe("");
+  });
+
   it("moves an old task list to the archive once, losing nothing", async () => {
     const paths = projectPaths(root);
     await mkdir(join(paths.captures, ".."), { recursive: true });
@@ -350,6 +468,8 @@ describe("listing candidates", () => {
     context: "",
     decision: "d",
     consequences: "",
+    kind: "decision",
+    branch: "",
     scope: [],
     sources: [],
     state: "suggested",
@@ -440,14 +560,21 @@ process.stdin.on("end", async () => {
     expect((await readCaptures(root)).items).toHaveLength(1);
   });
 
-  it("puts existing ADRs and dismissed candidates into the prompt as a veto", async () => {
+  it("puts existing ADRs, rules and dismissed candidates into the prompt as a veto", async () => {
     await mkdir(join(root, "docs", "adr"), { recursive: true });
     await writeFile(join(root, "docs", "adr", "0001-json.md"), "# 0001 Use JSON:API\n");
+    await writeFile(
+      join(root, "docs", "rules.md"),
+      "# Rules\n\n- R1: Prices are stored in cents.\n",
+    );
     const [gone] = await addCandidates(root, "s9", [draft({ title: "Tabs over spaces" })], NOW);
     await dismissCandidate(root, gone?.id as string, NOW);
     await distillSession(root, sessionSource(decided()), { io, dryRun: true });
     const prompt = await readFile(join(dir, "prompt.txt"), "utf8");
     expect(prompt).toContain("Existing ADRs (never propose these again):\n- Use JSON:API");
+    expect(prompt).toContain(
+      "Existing rules (never propose these again):\n- Prices are stored in cents.",
+    );
     expect(prompt).toContain(
       "Dismissed by the user (never propose these again):\n- Tabs over spaces",
     );
@@ -468,7 +595,7 @@ process.stdin.on("end", async () => {
     await distill({ dir: root, io, all: true, now: NOW });
     const said = io.lines.join("\n");
     expect(said).toContain("found 1 decision candidate in session s1");
-    expect(said).toContain("no new decision candidate from session s2");
+    expect(said).toContain("no new candidate from session s2");
     expect(said).toContain("session s3 touched no file; nothing to look at");
     io.lines.length = 0;
     // The newest session by default; all three share a time, so one of them.

@@ -1199,9 +1199,50 @@ describe("row width endpoint", () => {
     await writeFile(join(root, "b.txt"), "b\n");
     await git("add", "b.txt");
     await git("commit", "-q", "-m", "feat: b");
+    // Two candidates on this branch, one on another: only this branch's show.
+    const [rule, decision] = await addCandidates(
+      root,
+      "s1",
+      [
+        { kind: "rule", title: "Prices are stored in cents.", ruleSource: "ADR-0004" },
+        {
+          title: "Only src/db talks to the database.",
+          decision: "Only src/db talks to the database.",
+        },
+      ],
+      new Date().toISOString(),
+      "feat/x",
+    );
+    await addCandidates(
+      root,
+      "s2",
+      [{ title: "Elsewhere", decision: "Elsewhere." }],
+      new Date().toISOString(),
+      "feat/other",
+    );
     const answer = JSON.parse((await request(url, headers)).body);
     expect(answer.pullRequest).toMatchObject({ branch: "feat/x", base: "main" });
     expect(answer.pullRequest.model.unlinked[0].subject).toBe("feat: b");
+    expect(answer.pullRequest.candidates).toEqual([
+      { id: rule?.id, kind: "rule", title: "Prices are stored in cents." },
+      { id: decision?.id, kind: "decision", title: "Only src/db talks to the database." },
+    ]);
+
+    // Writing the rule from the band appends it to the rules file.
+    const write = await postConfig(
+      `${server.url}/api/captures/state`,
+      JSON.stringify({ dir: root, id: rule?.id, state: "accepted" }),
+      headers,
+    );
+    expect(JSON.parse(write.body)).toEqual({
+      ok: true,
+      id: rule?.id,
+      state: "accepted",
+      ruleFile: "docs/rules.md",
+    });
+    expect(await readFile(join(root, "docs/rules.md"), "utf8")).toBe(
+      "# Rules\n\n- R1: Prices are stored in cents. (ADR-0004)\n",
+    );
 
     expect((await request(url, { ...headers, [CONFIG_TOKEN_HEADER]: "nope" })).status).toBe(403);
     expect((await request(`${server.url}/api/pull-request`, headers)).status).toBe(400);

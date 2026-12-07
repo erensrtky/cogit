@@ -32,7 +32,7 @@ import { openPanel, openProject } from "./commands/open.js";
 import { pr } from "./commands/pr.js";
 import { installPrAction, prActionHint } from "./commands/pr-action.js";
 import { pruneRecords } from "./commands/prune.js";
-import { rules } from "./commands/rules.js";
+import { rules, rulesAdd } from "./commands/rules.js";
 import { search } from "./commands/search.js";
 import { readStdin, sessionShow, sessionWrite } from "./commands/session.js";
 import { shapeMessage } from "./commands/shape.js";
@@ -308,7 +308,7 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
       }),
     );
 
-  program
+  const rulesCommand = program
     .command("rules")
     .description("list the repository's rules with the files that tag them and their tests")
     .helpGroup("Read:")
@@ -316,7 +316,15 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
     .option("-C, --dir <dir>", "project directory (same as the positional)")
     .option("--json", "print JSON instead of text")
     .option("--check", "report repeated ids and tags that name no rule; exits 1 on one")
-    .addHelpText("after", examples("cogit rules", "cogit rules --json", "cogit rules --check"))
+    .addHelpText(
+      "after",
+      examples(
+        "cogit rules",
+        "cogit rules --json",
+        "cogit rules --check",
+        'cogit rules add "Prices are stored in cents." --source ADR-0004',
+      ),
+    )
     .action(
       run(async (dir: string, opts: { dir?: string; json?: boolean; check?: boolean }) => {
         const list = await rules({
@@ -333,6 +341,23 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
             });
           setCode(1);
         }
+      }),
+    );
+
+  rulesCommand
+    .command("add")
+    .description("append a rule with the next number to the rules file and print the file")
+    .argument("<text>", "the rule, one sentence")
+    .option("-C, --dir <dir>", "project directory")
+    .option("--source <source>", "where the rule comes from: an ADR, a spec item, a task")
+    .action(
+      run(async (text: string, opts: { source?: string }, cmd: Command) => {
+        await rulesAdd({
+          dir: subcommandDir(cmd),
+          io: makeIo(false),
+          text,
+          ...(opts.source === undefined ? {} : { source: opts.source }),
+        });
       }),
     );
 

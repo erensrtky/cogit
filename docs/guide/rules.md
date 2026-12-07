@@ -3,7 +3,8 @@
 A rule is one sentence the code must keep: "An end time cannot come before the start." cogit
 reads the rules of your repository, finds the code that says it keeps them, and puts them on
 top of a pull request so a reviewer sees what the branch changes in them before reading any
-diff. cogit only reads rules; it never writes or checks them in your code.
+diff. An agent can also write a rule with `cogit rules add`; cogit never checks rules inside
+your code.
 
 ## The rules file
 
@@ -21,6 +22,23 @@ an ADR, a spec item, a task id. There is no status field: a merged rule is an ac
 Lines that are not list items starting with an id are left alone, so the file can carry
 headings and prose.
 
+## Writing a rule
+
+```sh
+cogit rules add "Prices are stored in cents." --source ADR-0004
+```
+
+The command appends the rule with the next number, `- R14: Prices are stored in cents.
+(ADR-0004)`, and prints the file it wrote. A missing file is created with a `# Rules` heading;
+the write runs under a lock, so two processes never mint the same number. It changes only the
+file: the commit is yours, as with `cogit adr new`. The `R\d+` id pattern is required for
+`add`; with another pattern the next number cannot be read, so the command stops instead of
+guessing.
+
+Agents reach the same path two ways: the `cogit:adr` skill teaches an agent to offer a checkable
+rule beside a lasting decision, and the session-end pass proposes rules it noticed, which show
+up in the branch's pull request band (below).
+
 ## Tagging code
 
 Write `@rule R12` anywhere in a file, in whatever comment syntax the language has; several
@@ -35,6 +53,7 @@ Whether that test passes is not cogit's to say.
 cogit rules            # each rule, how many files tag it, whether a test does
 cogit rules --json     # the same for an agent: { "version": 1, "rules": [...] }
 cogit rules --check    # an id used twice, a tag naming no rule; exits 1 on one
+cogit rules add "one checkable sentence" --source ADR-0004  # append with the next number
 cogit why src/time.ts  # also lists the rules the file tags, with their text
 ```
 
@@ -58,6 +77,12 @@ it commits.
 The pull request side reads the base and the head commits, never the working tree, so an edit
 you have not committed stays out of the description. A repository without a rules file gets
 only the band's rule-free lines.
+
+Above that band the map's Pull request view may show one more line, **Suggested, not yet
+written**: the rules and decisions the sessions on this branch settled on but no one has
+written yet, each with a **Write** button. Writing a rule appends it to this file; writing a
+decision makes a proposed ADR. The line is only for the branch the session ran on, so merging
+the branch writes nothing and needs no cleanup.
 
 ## Settings
 

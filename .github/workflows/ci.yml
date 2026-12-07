@@ -20,7 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Intel, not macos-latest: the arm64 macOS pool starves and cancels jobs before
+        # they start ("job was not acquired by Runner").
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       # Windows would check the files out with CRLF, which the tests and the linter read as changes.

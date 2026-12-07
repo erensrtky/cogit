@@ -309,6 +309,25 @@ export interface ViewPullRequest {
   model: PrModel;
   /** What `cogit pr` prints: the description the view copies. */
   markdown: string;
+  /**
+   * Suggested, not yet written: the decision and rule candidates of this same
+   * branch, offered in the view's band. The local server fills this from the
+   * store each time it is asked; a saved page has none.
+   */
+  candidates?: ViewPrCandidate[];
+}
+
+/**
+ * One candidate waiting in a pull request's band: a decision the branch made
+ * (writing it makes a `proposed` ADR) or a rule (writing it appends a line to
+ * the rules file). The store is local and never committed.
+ */
+export interface ViewPrCandidate {
+  /** `c` + eight hex characters, minted once. */
+  id: string;
+  kind: "decision" | "rule";
+  /** A decision's title, or the rule's one-sentence text. */
+  title: string;
 }
 
 export interface LineageViewModel {
