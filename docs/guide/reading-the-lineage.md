@@ -14,9 +14,9 @@ cogit why src/auth.ts         # what earlier messages decided about this file, a
 cogit why src/auth.ts:42      # only the thought behind line 42
 cogit why src/auth.ts --line 42  # the same lookup
 cogit search "refresh token"  # titles, decisions, summaries and the stored conversation
-cogit adr candidates          # lasting decisions found at session end, waiting for you
-cogit adr accept <id>         # write one as a proposed ADR (also: dismiss)
-cogit captures distill        # look for decision candidates in a session by hand
+cogit adr candidates          # lasting decisions and rules found at session end, waiting
+cogit adr accept <id>         # write one: a proposed ADR, or a line in docs/rules.md
+cogit captures distill        # look for both in a session by hand
 ```
 
 `log` and `search` take `-n <count>` and `--session <id>`; `log`, `show`, `search` and

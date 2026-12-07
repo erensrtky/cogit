@@ -21,7 +21,6 @@ import {
 } from "react";
 import type { LineageViewModel, ViewSession } from "../../cli/src/view/model.js";
 import { hitMessageIds, hitSessionIds } from "../../cli/src/view/search.js";
-import { CapturesView, captureCounts, capturesButtonVisible } from "./CapturesView.js";
 import { loadMapView, pageToken, saveOpenSessions, saveRowWidth } from "./data.js";
 import { FileGraphView } from "./FileGraphView.js";
 import { type FilesFocus, type FilesTarget, FilesView } from "./FilesView.js";
@@ -64,7 +63,7 @@ const GraphActions = createContext<{
   /** Changes at or above this many lines get the quiet highlight. */
   bigChangeLines: number;
   openSession: (sessionId: string) => void;
-  /** Opens the session's card with its Captured work in view (the capture badge). */
+  /** Opens the session's card (a click on its row). */
   openSessionCard: (sessionId: string) => void;
   openNode: (sessionId: string, messageId: string) => void;
   openContinue: (sessionId: string, messageId: string) => void;
@@ -170,9 +169,6 @@ function ProjectBox({ data }: NodeProps<ProjectFlowNode>) {
     person,
     touched,
   } = useContext(GraphActions);
-  // The capture badge sits on each session's own row, expanded or folded
-  // (Story 15.3): it counts the session's suggested + open items.
-  const capture = useMemo(() => captureCounts(data.model.captures), [data.model.captures]);
   return (
     <div className="map-node">
       <SessionMap
@@ -184,7 +180,6 @@ function ProjectBox({ data }: NodeProps<ProjectFlowNode>) {
         highlightSessionIds={data.sessionHits}
         person={person}
         touched={touched}
-        captured={capture}
         onOpen={openSession}
         onOpenCard={openSessionCard}
         onContinue={openContinue}
@@ -446,22 +441,18 @@ function Flow({
   );
   // The file a message's card asked the history of; the Files view opens on it.
   const [filesFocus, setFilesFocus] = useState<FilesFocus | null>(null);
-  const [showCaptures, setShowCaptures] = useState(memory.panel === "tasks");
   useEffect(() => {
     rememberView(model.project.path, {
       layout,
       graphFocus,
-      panel: showOutline ? "outline" : showFiles ? "files" : showCaptures ? "tasks" : "none",
+      panel: showOutline ? "outline" : showFiles ? "files" : "none",
     });
-  }, [model.project.path, layout, graphFocus, showOutline, showFiles, showCaptures]);
+  }, [model.project.path, layout, graphFocus, showOutline, showFiles]);
   const [person, setPerson] = useState<PersonFilter>(null);
   const people = useMemo(() => peopleOf(model), [model]);
   const personOptions = useMemo(() => people.options(), [people]);
   const { expanded: fullscreen, toggle: toggleFullscreen } = useFullscreen();
   const bigChangeLines = model.settings?.bigChangeLines ?? 300;
-  // The Captured button is only there while the setting is on and something
-  // waits or is open; a store of only done items has no button and no empty list.
-  const capturesVisible = capturesButtonVisible(model.captures, model.settings?.captures);
   const [focusedId, setFocusedId] = useState<string | null>(() => {
     if (initial === null) return null;
     if (initial.messageId === undefined) return `session:${initial.sessionId}`;
@@ -638,7 +629,7 @@ function Flow({
       );
       if (row === undefined) return null;
       // Centre the row's text, not only its lanes: the same span a message row
-      // reports, so a session hit and a captured row land where the reader looks.
+      // reports, so a session hit lands where the reader looks.
       const left = sessionGraph.git.graphWidth + 8;
       const width = sessionGraph.git.rowWidth;
       return { x: left + width / 2, y: row.y, left, right: left + width };
@@ -689,12 +680,9 @@ function Flow({
     },
     [keep],
   );
-  /** A request to bring a session card's "Captured work" into view (Story 15.3). */
-  const [revealCaptures, setRevealCaptures] = useState(0);
   const toggleSession = useCallback(
     (sessionId: string) => {
       keep(sessionId);
-      setRevealCaptures(0);
       if (openIds.has(sessionId)) {
         const next = new Set(openIds);
         next.delete(sessionId);
@@ -709,16 +697,12 @@ function Flow({
     },
     [openIds, keep],
   );
-  /**
-   * The capture badge (Story 15.3): opens the session card without toggling the
-   * row, and asks the panel to show the Captured work section.
-   */
+  /** A click on a session's row opens its card without toggling the messages. */
   const openSessionCard = useCallback(
     (sessionId: string) => {
       keep(sessionId);
       setFocusedId(`session:${sessionId}`);
       setSelection({ type: "session", sessionId });
-      setRevealCaptures((value) => value + 1);
       // Bring the session's row into view, the way a search hit does.
       setSessionTarget(sessionId);
       setSessionJumps((value) => value + 1);
@@ -728,7 +712,6 @@ function Flow({
   const openNode = useCallback(
     (sessionId: string, messageId: string) => {
       ensureOpen(sessionId);
-      setRevealCaptures(0);
       setFocusedId(`node:session:${sessionId}:${messageId}`);
       setSelection({ type: "node", sessionId, nodeId: messageId });
     },
@@ -766,7 +749,6 @@ function Flow({
   }, []);
   const selectFromOutline = useCallback(
     (target: OutlineTarget) => {
-      setRevealCaptures(0);
       setFocusedId(target.focusId);
       if (target.sessionId !== null) ensureOpen(target.sessionId);
       setSelection(target.selection);
@@ -785,7 +767,6 @@ function Flow({
       }
       setShowFiles(true);
       setShowOutline(false);
-      setShowCaptures(false);
       setFilesFocus((current) => ({ path, key: (current?.key ?? 0) + 1 }));
     },
     [layout],
@@ -810,8 +791,8 @@ function Flow({
     () => (fileJumps === 0 || filePoint === null ? null : { key: fileJumps, point: filePoint }),
     [fileJumps, filePoint],
   );
-  // A captured row's click (Story 15.3): centre the project graph on that
-  // session's row, so the card that opened on the side has a place on the map.
+  // A session row's click: centre the project graph on that session, so the
+  // card that opened on the side has a place on the map.
   const [sessionJumps, setSessionJumps] = useState(0);
   const [sessionTarget, setSessionTarget] = useState<string | null>(null);
   const sessionPoint = useMemo(
@@ -915,7 +896,6 @@ function Flow({
                 setLayout("graph");
                 setShowFiles(true);
                 setShowOutline(false);
-                setShowCaptures(false);
               }}
             >
               Graph view
@@ -1005,7 +985,6 @@ function Flow({
             onClick={() => {
               setShowOutline((value) => !value);
               setShowFiles(false);
-              setShowCaptures(false);
             }}
           >
             {showOutline ? "Hide outline" : "Show outline"}
@@ -1018,37 +997,13 @@ function Flow({
             onClick={() => {
               setShowFiles((value) => !value);
               setShowOutline(false);
-              setShowCaptures(false);
             }}
           >
             {showFiles ? "Hide files" : "Files"}
           </button>
-          {capturesVisible ? (
-            <button
-              type="button"
-              className="outline-button capture-button"
-              aria-pressed={showCaptures}
-              title="Decisions: lasting decisions your sessions made, found when each session closes"
-              onClick={() => {
-                setShowCaptures((value) => !value);
-                setShowFiles(false);
-                setShowOutline(false);
-              }}
-            >
-              {showCaptures ? "Hide decisions" : "Decisions"}
-            </button>
-          ) : null}
         </div>
         <div className="graph-wrap">
-          {showCaptures ? (
-            <CapturesView
-              captures={model.captures}
-              sessions={model.sessions}
-              dir={model.project.path}
-              onSelectSession={openSessionCard}
-              onClose={() => setShowCaptures(false)}
-            />
-          ) : showFiles ? (
+          {showFiles ? (
             <FilesView
               files={
                 // Code files in both views; a file a card asked about stays reachable.
@@ -1132,10 +1087,8 @@ function Flow({
           <DrillDown
             model={model}
             selection={selection}
-            captureReveal={revealCaptures}
             onClose={() => {
               setSelection(null);
-              setRevealCaptures(0);
             }}
             onNavigate={selectFromOutline}
             onOpenFileHistory={openFileHistory}
@@ -1171,7 +1124,7 @@ function MapCanvas({
   searchJump: { key: number; point: { x: number; y: number } } | null;
   /** A files-view click: the message it opened (Story 8.15). */
   fileJump: { key: number; point: { x: number; y: number } } | null;
-  /** A captured row's click: the session's row on the project graph. */
+  /** A session row's click: the session's row on the project graph. */
   sessionJump: { key: number; point: { x: number; y: number } } | null;
   /** A new value frames the whole map again (after "Fold all"). */
   fit: number;

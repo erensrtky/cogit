@@ -27,6 +27,7 @@ import {
   CAPTURE_ID,
   CaptureTransitionError,
   dismissCandidate,
+  readCaptures,
   UnknownCaptureError,
 } from "./store/captures.js";
 import { dismissInboxSession } from "./store/inbox-state.js";
@@ -492,6 +493,8 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
    * shows without a rebuild. Same Origin and token checks as the settings read,
    * a registered project only; redacted like the map. `null` when there is no
    * pull request to show (outside git, no commit, no branch to merge into).
+   * The suggested decision and rule candidates of that same branch ride along,
+   * for the view's band; another branch's, and ones already handled, stay out.
    */
   async function readPullRequest(
     req: IncomingMessage,
@@ -517,12 +520,20 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
       return;
     }
     const current = await currentPullRequest(root, buildIo);
-    const pullRequest = current === undefined ? null : (await redactDeep(current)).value;
+    let pullRequest: unknown = current ?? null;
+    if (current?.branch !== undefined) {
+      const store = await readCaptures(root, buildIo.warn);
+      const candidates = store.items
+        .filter((item) => item.state === "suggested" && item.branch === current.branch)
+        .map((item) => ({ id: item.id, kind: item.kind, title: item.title }));
+      if (candidates.length > 0) pullRequest = { ...current, candidates };
+    }
+    const answer = pullRequest === null ? null : (await redactDeep(pullRequest)).value;
     res.writeHead(200, {
       "content-type": "application/json",
       "cache-control": "no-store",
     });
-    res.end(JSON.stringify({ ok: true, pullRequest }));
+    res.end(JSON.stringify({ ok: true, pullRequest: answer }));
   }
 
   /**
@@ -923,11 +934,15 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
       return;
     }
     let adrFile: string | undefined;
+    let ruleFile: string | undefined;
     try {
       const now = new Date().toISOString();
       if (state === "accepted") {
         const gitRoot = (await findGitRoot(root)) ?? root;
-        adrFile = (await acceptCandidate(root, gitRoot, id, now)).adrFile;
+        const settings = (await loadConfig(env)).rules;
+        const item = await acceptCandidate(root, gitRoot, id, now, settings);
+        adrFile = item.adrFile;
+        ruleFile = item.ruleFile;
       } else await dismissCandidate(root, id, now);
     } catch (err) {
       if (err instanceof UnknownCaptureError) {
@@ -945,7 +960,15 @@ export async function startMapServer(opts: MapServerOptions): Promise<MapServer>
       "content-type": "application/json",
       "cache-control": "no-store",
     });
-    res.end(JSON.stringify({ ok: true, id, state, ...(adrFile === undefined ? {} : { adrFile }) }));
+    res.end(
+      JSON.stringify({
+        ok: true,
+        id,
+        state,
+        ...(adrFile === undefined ? {} : { adrFile }),
+        ...(ruleFile === undefined ? {} : { ruleFile }),
+      }),
+    );
     void queueRebuild();
   }
 

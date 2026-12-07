@@ -95,9 +95,10 @@ including the option that was rejected.*
 - **Intent, Shape, Code**: a message that landed commits shows why it happened, a small
   picture of what the change does (a diagram, a before/after or interface table, an example
   or plain steps), and the diff, in one place.
-- **Tasks**: when a session ends, a small model catches the work that came up and didn't get
-  finished as a few user-level items; you accept, dismiss or close them (`cogit captures`, and
-  on the map). Off by default: `cogit config set captures true`.
+- **Decisions and rules as you go**: when a session ends, a small model catches the lasting
+  decisions and checkable rules it made; the branch's pull request view offers each with a
+  **Write** button (a decision becomes a proposed ADR, a rule a line in `docs/rules.md`), and
+  merging writes nothing. On by default: `cogit config set captures false` turns it off.
 - **Pull request descriptions with the decisions**: `cogit pr` writes the goal, the
   decisions and the rejected options, never the raw chat. `cogit pr --install-action` adds a
   GitHub Action that posts them on every pull request.

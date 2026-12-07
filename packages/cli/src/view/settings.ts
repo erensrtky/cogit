@@ -120,14 +120,16 @@ const EDITABLE: FieldSpec[] = [
   },
   {
     key: "captures",
-    label: "Decisions",
-    help: "Lasting decisions a session made, found by the side model when the session closes, for you to keep as ADRs.",
+    label: "Decisions and rules",
+    help: "Lasting decisions and rules a session made, found by the side model when it closes, offered in the pull request's band.",
     details:
       "When a session that touched files ends, the side model reads its record and proposes " +
-      "at most three lasting decisions (a layer, a library, a data format, a boundary), in " +
-      "the conversation's language. Accept one and cogit writes it as a proposed ADR in the " +
-      "repository; dismiss it and it is never proposed again. Sessions that touched no file " +
-      "cost no model call. Off, nothing is proposed and the list already in the store is kept.",
+      "at most three lasting candidates (a layer, a library, a data format, a boundary, or a " +
+      "one-sentence rule), in the conversation's language. They are offered only in the pull " +
+      "request view of the branch the session ran on: Write turns a decision into a proposed " +
+      "ADR and a rule into a line in the rules file, and merging writes nothing. Sessions " +
+      "that touched no file cost no model call. Off, nothing is proposed and the rows already " +
+      "in the store are kept.",
     kind: "boolean",
   },
   {

@@ -100,17 +100,19 @@ cogit adr lint docs/adr/0003-only-the-repository-layer-reaches-the-database.md
 
 All three take `-C <dir>`.
 
-## Decision candidates
+## Decision and rule candidates
 
 With the `captures` setting on, cogit also proposes ADRs on its own: when a session that changed
-code ends, the side model looks for the lasting decisions it made (see
-[Decisions](map.md#decisions) on the map). They wait until you act:
+code ends, the side model looks for the lasting decisions and checkable rules it made (see
+[Decisions and rules](map.md#decisions-and-rules) on the map). They are offered in the pull
+request band of the branch the session ran on, where **Write** turns a decision into an ADR and
+a rule into a line in the rules file. The terminal path stays:
 
 ```
 cogit adr candidates          # what waits, and what you accepted
-cogit adr accept c1a2b3c4     # writes it with adr new's writer, as proposed; prints the file
+cogit adr accept c1a2b3c4     # decision: a proposed ADR; rule: a line in docs/rules.md
 cogit adr dismiss c1a2b3c4    # never proposed again
 ```
 
-`adr candidates --json` prints the store (`{ schema, items }`). The map's **Accept** writes the
-same file through the same function; the map server writes nothing else into a repository.
+`adr candidates --json` prints the store (`{ schema, items }`). The map's **Write** takes the
+same function; the map server writes nothing else into a repository.

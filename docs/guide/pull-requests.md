@@ -46,7 +46,15 @@ record, because the Action reads it from the remote. Delete the file to stop it.
 
 First a band of what to look at, each line linking to its place: rules the branch changes or
 leaves untested, new or changed ADRs, new dependencies, migrations, commits without a thought
-([Rules](rules.md) explains the rules). Then the rules layer and the ADRs the branch falls
+([Rules](rules.md) explains the rules).
+
+In the map's view only, a line above that band reads **Suggested, not yet written: N rules, M
+decisions**: the lasting decisions and rules the sessions on this branch found but no one has
+written yet. A **Write** button turns a decision into a proposed ADR and a rule into a line in
+the rules file; merging writes nothing. A saved copy of the page has no buttons, and
+`cogit pr`'s Markdown leaves the line out.
+
+Then the rules layer and the ADRs the branch falls
 under, open; the goal and the sessions; and, closed until opened, each message with its
 decisions and rejected options, its Shape, and its commits and files. GitHub draws the Shape's diagrams itself. When the message behind a commit is only "commit it",
 **Led here** lists the earlier messages of the same thread that decided something, back to

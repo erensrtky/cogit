@@ -5,8 +5,8 @@ import { isLivePage } from "./data.js";
 
 /**
  * The top of the start page: every project at a glance. Talk and the code it
- * led to day by day, then the decisions, the options turned down, what cogit
- * itself cost and the most discussed files, then a year of thought commits.
+ * led to day by day, then the options turned down, what cogit itself cost and
+ * the most discussed files, then a year of thought commits.
  */
 export function Overview({
   overview,
@@ -20,13 +20,6 @@ export function Overview({
     <section className="home" aria-label="All projects at a glance">
       {activity.length === 0 ? null : <ActivityChart activity={activity} />}
       <div className="home-tiles">
-        <section className="home-tile">
-          <h3>Decisions</h3>
-          <p className="home-number">{formatCount(overview.decisions)}</p>
-          <p className="home-note">
-            {formatCount(overview.byAgent)} taken by the agent on its own, without asking
-          </p>
-        </section>
         <section className="home-tile">
           <h3>Options turned down</h3>
           <p className="home-number">{formatCount(overview.rejected)}</p>

@@ -69,7 +69,9 @@ describe("Overview", () => {
   it("shows the chart, the numbers, the files and the calendar", () => {
     const html = render();
     expect(html).toContain("Talk and the code it led to");
-    expect(html).toContain("2 taken by the agent on its own");
+    // The separate Decisions tile is gone; the candidates live in the pull request band.
+    expect(html).not.toContain("Decisions");
+    expect(html).toContain("Considered and rejected, with the reason kept");
     expect(html).toContain("Not measured yet");
     expect(html).toContain('href="file:///p/.cogit/map.html#f=src%2Fa.ts"');
     expect(html).toContain("3 thought commits in the last year");
@@ -119,7 +121,8 @@ describe("Overview", () => {
   it("leaves out the chart and the calendar before any message", () => {
     const html = render({ days: [] });
     expect(html).not.toContain("Talk and the code it led to");
-    expect(html).toContain("Decisions");
+    expect(html).not.toContain("Decisions");
+    expect(html).toContain("Options turned down");
   });
 
   it("sits on top of the start page when there are numbers", () => {

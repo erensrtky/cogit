@@ -10,6 +10,8 @@ import {
   readRulesText,
   readRuleTags,
   reportRules,
+  type WrittenRule,
+  writeRule,
 } from "../rules.js";
 import { loadConfig } from "../store/stores.js";
 
@@ -17,7 +19,8 @@ import { loadConfig } from "../store/stores.js";
  * `cogit rules`: the repository's rules with the files that tag each one and
  * whether a test does. Read from the working tree, edits not yet committed
  * included, since an agent checks before it commits. `--check` reports an id
- * used twice and a tag naming no rule, and exits 1 when there is one.
+ * used twice and a tag naming no rule, and exits 1 when there is one. `rules
+ * add` appends one rule with the next number and prints the file it wrote.
  */
 
 /** The `--json` shape; `version` changes only when a field is removed or changes meaning. */
@@ -41,6 +44,32 @@ export interface RulesOptions {
 /** The settings from the config; a config that cannot be read gives the defaults. */
 export async function rulesSettings(env: NodeJS.ProcessEnv): Promise<RulesSettings> {
   return (await loadConfig(env)).rules;
+}
+
+export interface RulesAddOptions {
+  dir: string;
+  io: Io;
+  text: string;
+  /** The ADR, spec item or task the rule comes from. */
+  source?: string | undefined;
+}
+
+/**
+ * `cogit rules add "<text>" [--source]`: appends the rule with the next number
+ * and prints the file it wrote. It writes only the file; the commit is the
+ * user's, as with `adr new`.
+ */
+export async function rulesAdd(opts: RulesAddOptions): Promise<WrittenRule> {
+  const gitRoot = await findGitRoot(resolve(opts.dir));
+  if (gitRoot === undefined) throw new CliError("not in a git repository");
+  const settings = await rulesSettings(opts.io.env);
+  try {
+    const written = await writeRule(gitRoot, opts.text, opts.source, settings);
+    opts.io.out(written.file);
+    return written;
+  } catch (err) {
+    throw new CliError((err as Error).message);
+  }
 }
 
 /** The rules of the working tree at `gitRoot`, with their tags and problems. */

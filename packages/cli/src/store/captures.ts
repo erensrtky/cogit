@@ -3,20 +3,25 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { writeAdr } from "../adr.js";
+import { DEFAULT_RULES, type RulesSettings, writeRule } from "../rules.js";
 import { IsoDate } from "../schema/common.js";
 import { atomicWriteJson, readJson } from "./fs.js";
 import { withLock } from "./lock.js";
 import { projectPaths } from "./paths.js";
 
 /**
- * Decision candidates (the store that was captured work until schema 3). At
- * session end a side model proposes at most a few lasting decisions the session
- * made; the user accepts one, which writes it as a `proposed` ADR, or
- * dismisses it, which keeps it from being proposed again. The store is local to
- * the machine (`.cogit/state/captures.json`, never committed).
+ * Decision and rule candidates (the store that was captured work until schema
+ * 3). At session end a side model proposes at most a few lasting decisions and
+ * rules the session made; the user writes one from the pull request's band,
+ * which turns a decision into a `proposed` ADR and a rule into a line in the
+ * rules file, or dismisses it, which keeps it from being proposed again. The
+ * store is local to the machine (`.cogit/state/captures.json`, never
+ * committed).
  *
  * An item's id is minted once and never derived from its text. An item belongs
- * to the session it came from, and names the messages (thought refs) behind it.
+ * to the session it came from, names the messages (thought refs) behind it, and
+ * remembers the branch the session ran on: a candidate is offered only in its
+ * own branch's pull request, so a merge needs no cleanup.
  *
  * Schemas 1 and 2 held leftover work, a second copy of a tracker. Such a file is
  * copied as it is to `captures-archive.json` on the first read and the store
@@ -36,23 +41,40 @@ const SECTION_MAX = 2000;
 export const CaptureState = z.enum(["suggested", "accepted", "dismissed"]);
 export type CaptureState = z.infer<typeof CaptureState>;
 
+/** What a candidate becomes when the user writes it: an ADR or a rules file line. */
+export const CaptureKind = z.enum(["decision", "rule"]);
+export type CaptureKind = z.infer<typeof CaptureKind>;
+
 export const CaptureItem = z.object({
   id: z.string().regex(CAPTURE_ID),
+  /** A decision's title, or a rule's one-sentence text. */
   title: z.string().trim().min(1).max(CANDIDATE_TITLE_MAX),
   context: z.string().max(SECTION_MAX).default(""),
-  decision: z.string().min(1).max(SECTION_MAX),
+  /** Empty for a rule candidate, whose text is its title. */
+  decision: z.string().max(SECTION_MAX).default(""),
   consequences: z.string().max(SECTION_MAX).default(""),
+  /** What accepting writes: a `proposed` ADR, or a line in the rules file. */
+  kind: CaptureKind.default("decision"),
+  /**
+   * The branch the session ran on, so the candidate shows only in that branch's
+   * pull request; empty on a detached HEAD or when it could not be read.
+   */
+  branch: z.string().max(300).default(""),
   /** Repository-relative globs, picked from the folders the session touched. */
   scope: z.array(z.string().min(1).max(300)).max(10).default([]),
   /** The recorded messages (thought refs) the decision came from. */
   sources: z.array(z.string().min(1).max(128)).max(10).default([]),
+  /** What a rule comes from (an ADR, a spec item); unset for a decision. */
+  ruleSource: z.string().min(1).max(200).optional(),
   state: CaptureState,
   /** The recorded session the candidate came from. */
   source: z.object({
     sessionId: z.string().regex(SESSION_ID),
   }),
-  /** The ADR an accepted candidate became, repository-relative. */
+  /** The ADR an accepted decision became, repository-relative. */
   adrFile: z.string().min(1).max(300).optional(),
+  /** The rules file an accepted rule went into, repository-relative. */
+  ruleFile: z.string().min(1).max(300).optional(),
   createdAt: IsoDate,
   updatedAt: IsoDate,
 });
@@ -166,26 +188,35 @@ export async function readCaptures(
   return emptyCaptures();
 }
 
-/** One decision the model proposes. */
+/** One decision or rule the model proposes. */
 export interface CandidateDraft {
+  /** `decision` unless the draft is a rule; a missing kind keeps the old meaning. */
+  kind?: CaptureKind | undefined;
+  /** A decision's title, or a rule's one-sentence text. */
   title: string;
-  context: string;
-  decision: string;
-  consequences: string;
-  scope: string[];
-  sources: string[];
+  context?: string | undefined;
+  /** Empty for a rule draft, whose text is its title. */
+  decision?: string | undefined;
+  consequences?: string | undefined;
+  scope?: string[] | undefined;
+  sources?: string[] | undefined;
+  /** What a rule comes from (an ADR, a spec item). */
+  ruleSource?: string | undefined;
 }
 
 /**
  * Adds one session's candidates as `suggested`. A title the store already holds,
- * in any state, is not added again: a dismissed decision stays dismissed.
- * Returns only the items it added.
+ * in any state, is not added again: a dismissed decision stays dismissed. A
+ * decision needs a decision body; a rule's text is its title. The branch is the
+ * one the session ran on, and decides where the candidate is offered. Returns
+ * only the items it added.
  */
 export async function addCandidates(
   root: string,
   sessionId: string,
   drafts: readonly CandidateDraft[],
   now: string,
+  branch = "",
 ): Promise<CaptureItem[]> {
   if (!SESSION_ID.test(sessionId)) throw new Error(`not a session id: ${sessionId}`);
   const paths = projectPaths(root);
@@ -198,21 +229,27 @@ export async function addCandidates(
       const taken = new Set(items.map((item) => item.id));
       const added: CaptureItem[] = [];
       for (const draft of drafts) {
+        const kind = draft.kind ?? "decision";
         const title = oneLine(draft.title).slice(0, CANDIDATE_TITLE_MAX);
-        const decision = draft.decision.trim().slice(0, SECTION_MAX);
-        if (title === "" || decision === "" || known.some((seen) => sameText(seen, title)))
-          continue;
+        const decision = (draft.decision ?? "").trim().slice(0, SECTION_MAX);
+        if (title === "" || (kind === "decision" && decision === "")) continue;
+        if (known.some((seen) => sameText(seen, title))) continue;
         const id = newCaptureId(taken);
         taken.add(id);
         known.push(title);
         const item: CaptureItem = {
           id,
           title,
-          context: draft.context.trim().slice(0, SECTION_MAX),
+          context: (draft.context ?? "").trim().slice(0, SECTION_MAX),
           decision,
-          consequences: draft.consequences.trim().slice(0, SECTION_MAX),
-          scope: draft.scope.slice(0, 10),
-          sources: draft.sources.slice(0, 10),
+          consequences: (draft.consequences ?? "").trim().slice(0, SECTION_MAX),
+          kind,
+          branch: branch.slice(0, 300),
+          scope: (draft.scope ?? []).slice(0, 10),
+          sources: (draft.sources ?? []).slice(0, 10),
+          ...(draft.ruleSource === undefined || draft.ruleSource.trim() === ""
+            ? {}
+            : { ruleSource: draft.ruleSource.trim().slice(0, 200) }),
           state: "suggested",
           source: { sessionId },
           createdAt: now,
@@ -259,9 +296,10 @@ export async function dismissCandidate(
 }
 
 /**
- * Accepts a suggested candidate: writes it with `adr new`'s writer as a
- * `proposed` ADR in the repository at `gitRoot`, then marks the item accepted
- * with the file. The one path both `cogit adr accept` and the map's Accept
+ * Accepts a suggested candidate: a decision is written with `adr new`'s writer
+ * as a `proposed` ADR in the repository at `gitRoot`; a rule is appended to the
+ * repository's rules file. The item is then marked accepted with the file. The
+ * one path `cogit adr accept`, `cogit rules add`'s accept, and the map's Write
  * take. The store's lock is held across both, so one candidate never becomes
  * two files.
  */
@@ -270,6 +308,7 @@ export async function acceptCandidate(
   gitRoot: string,
   id: string,
   now: string,
+  rulesSettings: RulesSettings = DEFAULT_RULES,
 ): Promise<CaptureItem> {
   const paths = projectPaths(root);
   return withLock(
@@ -277,21 +316,26 @@ export async function acceptCandidate(
     async () => {
       const items = (await readCaptures(root)).items.map((item) => ({ ...item }));
       const item = suggested(items, id, "accepted");
-      const written = await writeAdr(
-        gitRoot,
-        {
-          title: item.title,
-          scope: item.scope,
-          supersedes: [],
-          context: item.context,
-          decision: item.decision,
-          consequences: item.consequences,
-          check: "",
-        },
-        now.slice(0, 10),
-      );
+      if (item.kind === "rule") {
+        const written = await writeRule(gitRoot, item.title, item.ruleSource, rulesSettings);
+        item.ruleFile = written.file;
+      } else {
+        const written = await writeAdr(
+          gitRoot,
+          {
+            title: item.title,
+            scope: item.scope,
+            supersedes: [],
+            context: item.context,
+            decision: item.decision,
+            consequences: item.consequences,
+            check: "",
+          },
+          now.slice(0, 10),
+        );
+        item.adrFile = written.file;
+      }
       item.state = "accepted";
-      item.adrFile = written.file;
       item.updatedAt = now;
       await atomicWriteJson(paths.captures, { schema: CAPTURES_SCHEMA, items });
       return item;

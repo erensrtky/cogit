@@ -176,39 +176,35 @@ view says so; it fills on a branch with commits its base does not have yet. Open
 the next time you open it, without rebuilding the map. A saved copy of the page shows the
 branch it was built on and says when that was.
 
-## Decisions
+## Decisions and rules
 
 Some choices made in a session outlive it: "only the repository layer talks to the database",
-"errors follow RFC 9457". The **Decisions** list catches them before they are forgotten. When a
-session that touched files or landed a commit ends, the side model reads its record (each
-message's reasons, the options turned down, the files touched) and proposes at most three
-**lasting** decisions, in the conversation's language. A one-off choice such as how a bug was
-fixed is not one, and most sessions propose nothing. A decision an existing ADR already covers,
-or one you dismissed before, is never proposed again. A session that touched no file costs no
-model call.
+"errors follow RFC 9457". When a session that touched files or landed a commit ends, the side
+model reads its record (each message's reasons, the options turned down, the files touched)
+and proposes at most three **lasting** candidates, in the conversation's language: a decision
+or a rule. A one-off choice such as how a bug was fixed is neither, and most sessions propose
+nothing. A decision an existing ADR covers, a rule the repository already has, or anything you
+dismissed before is never proposed again. A session that touched no file costs no model call.
 
-Each candidate waits in **Suggested** with its decision and scope (globs picked from the
-folders the session touched; the model cannot invent others) until you choose: **Accept**
-writes it as a `proposed` ADR in the repository, exactly as `cogit adr accept` does (see
-[Architecture decisions](adr.md)), and **Dismiss** drops it for good. The last ten accepted ones
-stay under **Accepted (last 10)** with their ADR file. cogit never moves an ADR to `accepted`
-and never commits it.
+There is no separate Decisions list. A candidate belongs to the branch its session ran on and
+is offered in that branch's **Pull request** view, under **Suggested, not yet written: N rules,
+M decisions**. Each line has a **Write** button: a decision becomes a `proposed` ADR in the
+repository, exactly as `cogit adr accept` does (see [Architecture decisions](adr.md)), and a
+rule is appended to the rules file as `cogit rules add` does (see [Rules](rules.md)). Writing
+happens only from the local server; a saved copy of the page has no buttons. Merge writes
+nothing, so a branch you merge keeps nothing and needs no cleanup, and a merged branch is not
+shown here again.
 
-A candidate belongs to the whole session it came from. Clicking a session's row opens that
-session's card; the row also carries the number of candidates still waiting, whether it is
-expanded or folded. The card lists them under **Decisions** with their state and age —
-read-only, so a stray click cannot write an ADR. A candidate's source line in the list opens the
-session's **first message**. In the terminal: `cogit adr candidates`,
-`cogit adr accept|dismiss <id>`, and `cogit captures distill [--session <id> | --all]
+In the terminal, and for an agent: `cogit adr candidates`, `cogit adr accept|dismiss <id>`,
+`cogit rules add "<text>" [--source]`, and `cogit captures distill [--session <id> | --all]
 [--dry-run]` to look at older sessions by hand (`--dry-run` prints the proposals and writes
 nothing).
 
-The list lives in `.cogit/state/captures.json` on this machine and is never committed. The
-**Decisions** button appears only while the setting is on and a candidate waits or was
-accepted; with the setting off (`cogit config set captures false`) nothing is proposed, the
-button hides, and the list already in the store is kept. The Tasks list this replaced was moved
-to `.cogit/state/captures-archive.json` the first time the new version read it; nothing was
-deleted.
+The store lives in `.cogit/state/captures.json` on this machine and is never committed. The
+`captures` setting turns the proposals on; with it off (`cogit config set captures false`)
+nothing is proposed and the rows already in the store are kept. The Tasks list this replaced
+was moved to `.cogit/state/captures-archive.json` the first time the new version read it;
+nothing was deleted.
 
 ## Search
 

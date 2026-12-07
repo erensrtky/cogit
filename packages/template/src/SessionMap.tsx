@@ -28,7 +28,6 @@ function SessionRow({
   selected,
   open,
   searchHit,
-  captured,
   onOpen,
   onOpenCard,
   onContinue,
@@ -44,18 +43,13 @@ function SessionRow({
   open: boolean;
   /** The session's title or status matches the search (Story 8.14). */
   searchHit: boolean;
-  /** Suggested + open captured items the session stands for (Story 15.3). */
-  captured?: number | undefined;
   /** Opens or folds the session's messages (the arrow on the left). */
   onOpen: (sessionId: string) => void;
-  /** Opens the session's card (a click anywhere on the row, and the capture badge). */
+  /** Opens the session's card (a click anywhere on the row). */
   onOpenCard: (sessionId: string) => void;
   onContinue: (continues: NonNullable<ViewSession["messages"][number]["continues"]>) => void;
 }) {
   const continues = session.messages[0]?.continues;
-  // A session with no messages anchors nowhere: its items live only in the
-  // Captured list, so its row gets no badge (Story 15.3).
-  const badge = session.messages.length === 0 ? undefined : captured;
   const style = { top: row.y - row.height / 2, height: row.height };
   const count = session.messages.length;
   const className = [
@@ -68,9 +62,9 @@ function SessionRow({
     .filter(Boolean)
     .join(" ");
   return (
-    // A div, not a button: the row holds the toggle and the capture badge
-    // (Story 15.3), and a button may not nest one. The box opens the session's
-    // card; the arrow beside it opens the messages.
+    // A div, not a button: the row holds the toggle (Story 15.3), and a button
+    // may not nest one. The box opens the session's card; the arrow beside it
+    // opens the messages.
     <div
       role="button"
       tabIndex={0}
@@ -81,8 +75,7 @@ function SessionRow({
         onOpenCard(session.sessionId);
       }}
       onKeyDown={(event) => {
-        // The toggle and the badge handle their own keys; only the row's own
-        // focus reaches here.
+        // The toggle handles its own keys; only the row's own focus reaches here.
         if (event.target !== event.currentTarget) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
@@ -109,19 +102,6 @@ function SessionRow({
         <span className="session-agent" title={`Ran on ${agentLabel(session.agent)}`}>
           {agentLabel(session.agent)}
         </span>
-      )}
-      {badge === undefined ? null : (
-        <button
-          type="button"
-          className="capture-mark session-capture"
-          title={`${badge} captured item${badge === 1 ? "" : "s"} from this session`}
-          onClick={(event: MouseEvent) => {
-            event.stopPropagation();
-            onOpenCard(session.sessionId);
-          }}
-        >
-          {badge}
-        </button>
       )}
       {showAuthor && session.author ? (
         <span className="muted session-author" title={`Recorded by ${session.author}`}>
@@ -161,7 +141,6 @@ export function SessionMap({
   highlightSessionIds,
   person = null,
   touched = null,
-  captured,
   onOpen,
   onOpenCard,
   onContinue,
@@ -177,11 +156,9 @@ export function SessionMap({
   person?: PersonFilter;
   /** The file filter: messages that touched the picked file, by session; null for none. */
   touched?: ReadonlyMap<string, ReadonlySet<string>> | null;
-  /** Suggested + open captured items, by session id (Story 15.3). */
-  captured?: ReadonlyMap<string, number> | undefined;
   /** Opens or folds a session's messages (its arrow). */
   onOpen: (sessionId: string) => void;
-  /** Opens a session's card (its row, or its capture badge). */
+  /** Opens a session's card (its row). */
   onOpenCard: (sessionId: string) => void;
   onContinue: (sessionId: string, messageId: string) => void;
 }) {
@@ -291,7 +268,6 @@ export function SessionMap({
               selected={selectedSessionId === session.sessionId}
               open={openIds.has(session.sessionId)}
               searchHit={highlightSessionIds.has(session.sessionId)}
-              captured={captured?.get(session.sessionId)}
               onOpen={onOpen}
               onOpenCard={onOpenCard}
               onContinue={(continues) => onContinue(continues.sessionId, continues.id)}
