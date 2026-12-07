@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Decision candidates moved to the pull request band. The session-end pass still proposes at most three lasting decisions, only for sessions that touched files or landed a commit; existing ADRs and dismissed candidates are never proposed again. Each candidate now carries the branch its session ran on, and the map's Pull request view shows that branch's suggested candidates under "Suggested, not yet written: N rules, M decisions", each with a Write button (a decision becomes a proposed ADR, a rule a line in the rules file). Merge writes nothing, so no cleanup follows, and `cogit pr`'s Markdown leaves the line out. The Tasks view that became Decisions is gone; `cogit adr candidates`, `accept` and `dismiss` stay for agents. The `captures` setting keeps its name, turns these proposals on and is on by default for new installs; a config you already have keeps the value it stored. The old task list is moved once to `.cogit/state/captures-archive.json`, nothing deleted.
 - The map runs on React Flow 13 (`@xyflow/react` 12 → 13). Nothing changes on screen: the map's controls still follow the theme switch, and on System they follow your browser's light or dark preference.
 
+### Fixed
+- CI runs the macOS tests on `macos-15-intel`. The arm64 `macos-latest` pool was cancelling jobs before they started (the job was never acquired by a runner), so no macOS result ever arrived and pull requests stayed red.
+
 ### Deprecated
 - `cogit captures` and `cogit captures accept|dismiss` print a warning and forward to `cogit adr candidates|accept|dismiss`; they go in the next release. `cogit captures done` exits 1 with an explanation, since a decision is accepted or dismissed, never closed.
 
