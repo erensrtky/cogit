@@ -2,12 +2,31 @@ import { execFile, spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { type AdrStatus, adrLine, adrsCovering, isAdrPath, loadAdrs } from "../adr.js";
+import {
+  buildAttention,
+  isManifest,
+  isMigration,
+  newDependencies,
+  type PrAttention,
+  type PrRule,
+  prRules,
+  ruleAnchor,
+} from "../attention.js";
 import { cogitIgnored, findGitRoot, gitUserEmail, readCommitFiles } from "../git.js";
 import { CliError, type Io } from "../io.js";
+import {
+  parseRules,
+  type RulesSettings,
+  type RuleTag,
+  readRulesText,
+  readRuleTags,
+} from "../rules.js";
 import type { Session } from "../schema/session.js";
+import { loadConfig } from "../store/stores.js";
 import { earliestSessionStart, readThoughtTrailers } from "../thought.js";
 import { buildMessages } from "../view/lineage.js";
 import type { ViewNode, ViewPullRequest, ViewShapeTool } from "../view/model.js";
+import { ruleState } from "../view/rule-state.js";
 import { shapeMarkdown } from "../view/shape.js";
 import { type EffectiveSession, loadEffectiveSessions, openProject, shortHash } from "./log.js";
 
@@ -106,6 +125,8 @@ export interface PrThought {
   /** The message's Shape, when one was written: what the change does. */
   shape?: ViewShapeTool[];
   commits: PrCommit[];
+  /** The rules its commits' files tag at the head; absent when none. */
+  rules?: string[];
 }
 
 /** A decision or correction on the way to a thought; no conversation text. */
@@ -134,6 +155,8 @@ export interface PrAdr {
   changed: boolean;
   /** The ADR file is gone at the head: the branch deleted it. */
   removed?: boolean;
+  /** The branch adds the ADR: the base does not have the file. */
+  added?: boolean;
 }
 
 export interface PrModel {
@@ -150,6 +173,13 @@ export interface PrModel {
    * Absent when there are none, so a repository without ADRs reads as before.
    */
   adrs?: PrAdr[];
+  /**
+   * The band: what asks to be looked at first, each pointing at its layer.
+   * Empty reads "Nothing to look at."
+   */
+  attention: PrAttention[];
+  /** The rules layer: rules the branch adds, changes, removes or touches. */
+  rules: PrRule[];
 }
 
 /** `git log` for a branch, oldest first: `%H%x00%h%x00%cI%x00%ae%x00%s` per line. */
@@ -463,6 +493,14 @@ export function buildPrModel(input: BuildPrInput): PrModel {
     sessions,
     thoughts: [...thoughts.values()],
     unlinked,
+    attention: buildAttention({
+      rules: [],
+      adrs: [],
+      dependencies: [],
+      migrations: [],
+      unlinked,
+    }),
+    rules: [],
   };
 }
 
@@ -505,9 +543,80 @@ function utcStamp(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toISOString().slice(0, 16).replace("T", " ");
 }
 
-/** The Markdown body of the PR, in the order Story 10.1 fixes. */
+/** A collapsible layer's opening lines; the caller closes it with `</details>`. */
+function layerOpen(title: string, open: boolean): string[] {
+  return [
+    open ? "<details open>" : "<details>",
+    `<summary><strong>${title}</strong></summary>`,
+    "",
+  ];
+}
+
+/** The band: what asks to be looked at, each line linking to its layer. */
+function bandLines(model: PrModel): string[] {
+  const attention = model.attention ?? [];
+  if (attention.length === 0) return ["**Nothing to look at.**"];
+  const n = attention.length;
+  return [
+    `## ${n} ${n === 1 ? "thing" : "things"} to look at`,
+    ...attention.map((item) => `- [${oneLine(item.text)}](#${item.anchor})`),
+  ];
+}
+
+function ruleItem(rule: PrRule, opts: PrFormatOptions): string[] {
+  const source = rule.source === undefined ? "" : ` · ${oneLine(rule.source)}`;
+  const text = rule.change === "removed" ? `~~${oneLine(rule.text)}~~` : oneLine(rule.text);
+  const lines = [
+    `- <a id="${ruleAnchor(rule.id)}"></a>**${rule.id}** ${text} — ${ruleState(rule)}${source}`,
+  ];
+  if (rule.oldText !== undefined) lines.push(`  - was: ~~${oneLine(rule.oldText)}~~`);
+  if (rule.oldSource !== undefined) lines.push(`  - source was: ${oneLine(rule.oldSource)}`);
+  if (opts.includeFiles) for (const file of rule.files) lines.push(`  - \`${file}\``);
+  return lines;
+}
+
+/** Layer 1: the rules the branch changes, then the ones it touches without changing. */
+function rulesLayerLines(rules: readonly PrRule[], opts: PrFormatOptions): string[] {
+  const changed = rules.filter((rule) => rule.change !== "touched");
+  const touched = rules.filter((rule) => rule.change === "touched");
+  const lines = layerOpen(`Rules (${rules.length})`, true);
+  for (const rule of changed) lines.push(...ruleItem(rule, opts));
+  if (touched.length > 0) {
+    if (changed.length > 0) lines.push("");
+    lines.push("Touched, unchanged:", "");
+    for (const rule of touched) lines.push(...ruleItem(rule, opts));
+  }
+  lines.push("", "</details>");
+  return lines;
+}
+
+/** Layer 2: the ADRs the branch falls under or changes. */
+function adrLayerLines(adrs: readonly PrAdr[], opts: PrFormatOptions): string[] {
+  const lines = layerOpen("Decisions this PR falls under", true);
+  for (const adr of adrs) {
+    const anchor = `<a id="adr-${adr.id}"></a>`;
+    if (adr.removed === true) {
+      lines.push(`- ${anchor}ADR ${adr.id} — \`${adr.file}\` — removed in this PR`);
+      continue;
+    }
+    const changed =
+      adr.added === true ? " — added in this PR" : adr.changed ? " — changed in this PR" : "";
+    lines.push(`- ${anchor}${adrLine(adr)} — \`${adr.file}\`${changed}`);
+    if (opts.includeFiles) for (const file of adr.files) lines.push(`  - \`${file}\``);
+  }
+  lines.push("", "</details>");
+  return lines;
+}
+
+/** The Markdown body of the PR: the band and the open layers first, then the closed ones. */
 export function formatPr(model: PrModel, opts: PrFormatOptions): string {
-  const lines: string[] = ["## Goal"];
+  const lines: string[] = [...bandLines(model)];
+  const rules = model.rules ?? [];
+  if (rules.length > 0) lines.push("", ...rulesLayerLines(rules, opts));
+  if (model.adrs !== undefined && model.adrs.length > 0)
+    lines.push("", ...adrLayerLines(model.adrs, opts));
+
+  lines.push("", "## Goal");
   if (model.goals.length === 0) {
     lines.push("_No session goal was recorded._");
   } else {
@@ -529,16 +638,20 @@ export function formatPr(model: PrModel, opts: PrFormatOptions): string {
     }
   }
 
-  lines.push("", "## Thoughts");
+  lines.push("", ...layerOpen(`Thoughts (${model.thoughts.length})`, false));
   if (model.thoughts.length === 0) {
     lines.push("_No recorded thought is behind these commits._");
   } else {
     for (const thought of model.thoughts) {
       lines.push(
         "",
+        `<a id="thought-${thought.id}"></a>`,
+        "",
         `### \`${thought.shortId}\` ${thought.shortSessionId}:${thought.label} — ` +
           `${oneLine(thought.title)}`,
       );
+      if (thought.rules !== undefined && thought.rules.length > 0)
+        lines.push("", `Rules: ${thought.rules.join(", ")}`);
       if (opts.includeSummaries && thought.summary !== undefined && thought.summary.trim() !== "")
         lines.push("", oneLine(thought.summary));
       const decisions = decisionLines(thought);
@@ -561,20 +674,12 @@ export function formatPr(model: PrModel, opts: PrFormatOptions): string {
     }
   }
 
-  if (model.adrs !== undefined && model.adrs.length > 0) {
-    lines.push("", "## Decisions this PR falls under");
-    for (const adr of model.adrs) {
-      if (adr.removed === true) {
-        lines.push(`- ADR ${adr.id} — \`${adr.file}\` — removed in this PR`);
-        continue;
-      }
-      const changed = adr.changed ? " — changed in this PR" : "";
-      lines.push(`- ${adrLine(adr)} — \`${adr.file}\`${changed}`);
-      if (opts.includeFiles) for (const file of adr.files) lines.push(`  - \`${file}\``);
-    }
-  }
+  lines.push("", "</details>");
 
-  lines.push("", "## Commits without a recorded thought");
+  lines.push(
+    "",
+    ...layerOpen(`Commits without a recorded thought (${model.unlinked.length})`, false),
+  );
   if (model.unlinked.length === 0) {
     lines.push("_None: every commit carries a recorded thought._");
   } else {
@@ -586,9 +691,12 @@ export function formatPr(model: PrModel, opts: PrFormatOptions): string {
             ? ` — thought \`${commit.thought}\` is not in this clone's record: its author has ` +
               "not pushed it yet, or it came from a fork, whose record stays in the fork"
             : ` — thought \`${commit.thought}\` not recorded yet`;
-      lines.push(`- \`${commit.short}\` ${oneLine(commit.subject)}${thought}`);
+      lines.push(
+        `- <a id="commit-${commit.short}"></a>\`${commit.short}\` ${oneLine(commit.subject)}${thought}`,
+      );
     }
   }
+  lines.push("", "</details>");
 
   lines.push("", "## Dig deeper");
   lines.push(
@@ -755,8 +863,114 @@ async function collectPr(
       };
     }),
   });
-  const adrs = await prAdrs(gitRoot, [...files.values()].flat());
-  return adrs.length === 0 ? model : { ...model, adrs };
+  const changed = [...new Set([...files.values()].flat())].sort();
+  const adrs = await prAdrs(gitRoot, changed);
+  for (const adr of adrs)
+    if (
+      adr.changed &&
+      adr.removed !== true &&
+      !(await existsAt(gitRoot, base.commit, adr.file, env))
+    )
+      adr.added = true;
+
+  const settings = (await loadConfig(env)).rules;
+  const { rules, headTags } = await prRuleLayer(gitRoot, base.commit, head, changed, settings, env);
+  const headIds = new Set(rules.filter((rule) => rule.change !== "removed").map((r) => r.id));
+  for (const tag of headTags) for (const id of tag.ids) headIds.add(id);
+  const thoughts = model.thoughts.map((thought) => {
+    const touched = new Set(thought.commits.flatMap((commit) => commit.files));
+    const ids: string[] = [];
+    for (const tag of headTags)
+      if (touched.has(tag.file))
+        for (const id of tag.ids) if (headIds.has(id) && !ids.includes(id)) ids.push(id);
+    const ruleIds = rules.map((rule) => rule.id);
+    ids.sort((a, b) => ruleIds.indexOf(a) - ruleIds.indexOf(b));
+    return ids.length === 0 ? thought : { ...thought, rules: ids };
+  });
+
+  // A file's band line points at the first commit that changed it: its thought, or the commit.
+  const thoughtOf = new Map<string, string>();
+  for (const thought of model.thoughts)
+    for (const commit of thought.commits)
+      if (!thoughtOf.has(commit.full)) thoughtOf.set(commit.full, thought.id);
+  const anchorOf = (file: string): string => {
+    const commit = commits.find((candidate) => (files.get(candidate.full) ?? []).includes(file));
+    if (commit === undefined) return "";
+    const thought = thoughtOf.get(commit.full);
+    return thought === undefined ? `commit-${commit.short}` : `thought-${thought}`;
+  };
+  const dependencies: { name: string; file: string; anchor: string }[] = [];
+  for (const file of changed.filter(isManifest)) {
+    const names = newDependencies(
+      file,
+      await showAt(gitRoot, base.commit, file, env),
+      await showAt(gitRoot, head, file, env),
+    );
+    for (const name of names) dependencies.push({ name, file, anchor: anchorOf(file) });
+  }
+  const migrations = changed.filter(isMigration).map((file) => ({ file, anchor: anchorOf(file) }));
+
+  return {
+    ...model,
+    thoughts,
+    ...(adrs.length === 0 ? {} : { adrs }),
+    rules,
+    attention: buildAttention({ rules, adrs, dependencies, migrations, unlinked: model.unlinked }),
+  };
+}
+
+/** A file's text at a revision, or undefined when the revision does not have it. */
+async function showAt(
+  gitRoot: string,
+  rev: string,
+  file: string,
+  env: NodeJS.ProcessEnv,
+): Promise<string | undefined> {
+  try {
+    const { stdout } = await exec("git", ["-C", gitRoot, "show", `${rev}:${file}`], {
+      env,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return String(stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+async function existsAt(
+  gitRoot: string,
+  rev: string,
+  file: string,
+  env: NodeJS.ProcessEnv,
+): Promise<boolean> {
+  return (await git(gitRoot, ["cat-file", "-e", `${rev}:${file}`], env)) !== undefined;
+}
+
+/**
+ * The rules layer of `base..head`, read from the two commits and never from
+ * the working tree, so an edit not yet committed stays out of the description.
+ * Without a rules file at either end there are no rules and no tag is searched.
+ */
+export async function prRuleLayer(
+  gitRoot: string,
+  base: string,
+  head: string,
+  changed: readonly string[],
+  settings: RulesSettings,
+  env: NodeJS.ProcessEnv,
+): Promise<{ rules: PrRule[]; headTags: RuleTag[] }> {
+  const baseText = await readRulesText(gitRoot, settings, env, base);
+  const headText = await readRulesText(gitRoot, settings, env, head);
+  if (baseText === undefined && headText === undefined) return { rules: [], headTags: [] };
+  const headTags = headText === undefined ? [] : await readRuleTags(gitRoot, settings, env, head);
+  const rules = prRules({
+    base: baseText === undefined ? [] : parseRules(baseText, settings.idPattern).rules,
+    head: headText === undefined ? [] : parseRules(headText, settings.idPattern).rules,
+    headTags,
+    changedFiles: changed,
+    testGlobs: settings.testGlobs,
+  });
+  return { rules, headTags };
 }
 
 /**

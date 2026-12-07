@@ -286,7 +286,7 @@ describe("cogit pr (Story 10.1)", () => {
     expect(text).toContain("  - considered and rejected: Rewrite — Too slow.");
     expect(text).toContain("- `src/three.ts`");
     expect(text).toContain(
-      `- \`${commitHashes[3]?.slice(0, 7)}\` docs: describe the parser — thought \`${C}\` not recorded yet`,
+      `- <a id="commit-${commitHashes[3]?.slice(0, 7)}"></a>\`${commitHashes[3]?.slice(0, 7)}\` docs: describe the parser — thought \`${C}\` not recorded yet`,
     );
     expect(text).toContain("## Dig deeper");
     expect(text).toContain("a reviewer with cogit in their clone");
@@ -474,6 +474,8 @@ describe("cogit pr (Story 10.1)", () => {
       base: { ref: "main", commit: "0".repeat(40) },
       head: "1".repeat(40),
       policy: "share",
+      attention: [],
+      rules: [],
       goals: [{ text: "A goal", sessionId: "s1", sessionTitle: "Session" }],
       sessions: [
         {

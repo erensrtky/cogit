@@ -44,12 +44,27 @@ record, because the Action reads it from the remote. Delete the file to stop it.
 
 ## What it prints
 
-The goal, the sessions the work came from, each message with its decisions and rejected
-options, its Shape, and its commits and files. GitHub draws the Shape's diagrams itself. When the message behind a commit is only "commit it",
+First a band of what to look at, each line linking to its place: rules the branch changes or
+leaves untested, new or changed ADRs, new dependencies, migrations, commits without a thought
+([Rules](rules.md) explains the rules). Then the rules layer and the ADRs the branch falls
+under, open; the goal and the sessions; and, closed until opened, each message with its
+decisions and rejected options, its Shape, and its commits and files. GitHub draws the Shape's diagrams itself. When the message behind a commit is only "commit it",
 **Led here** lists the earlier messages of the same thread that decided something, back to
 the previous commit. For example:
 
 ````markdown
+## 2 things to look at
+- [R13 changed](#rule-R13)
+- [commit e4f5a6b has no thought](#commit-e4f5a6b)
+
+<details open>
+<summary><strong>Rules (1)</strong></summary>
+
+- <a id="rule-R13"></a>**R13** A used refresh token stops working. — changed · tested · ADR-0007
+  - was: ~~A refresh token lives 30 days.~~
+
+</details>
+
 ## Goal
 - Add refresh-token rotation — Refresh tokens (9c32ab18)
 
@@ -57,9 +72,14 @@ the previous commit. For example:
 Open a whole session with `cogit log --session <id>` or the map.
 - Refresh tokens (9c32ab18) · m12–m29 · 2026-10-24 09:12 → 2026-10-24 11:40 UTC
 
-## Thoughts
+<details>
+<summary><strong>Thoughts (1)</strong></summary>
+
+<a id="thought-hb7a9882c3d4e"></a>
 
 ### `hb7a9882` 9c32ab18:m24 — Rotate refresh tokens on use
+
+Rules: R13
 
 - Why: A leaked refresh token should stop working as soon as it is used.
 - Decided by: agreed
@@ -82,8 +102,14 @@ Commits:
 - `a1b2c3d` feat(auth): rotate refresh tokens on use
   - `src/auth/tokens.ts`
 
-## Commits without a recorded thought
-- `e4f5a6b` chore: bump deps — thought `h9c8b7a6` not recorded yet
+</details>
+
+<details>
+<summary><strong>Commits without a recorded thought (1)</strong></summary>
+
+- <a id="commit-e4f5a6b"></a>`e4f5a6b` chore: bump deps — thought `h9c8b7a6` not recorded yet
+
+</details>
 
 ## Dig deeper
 - `cogit show <message-hash>` opens a thought: its decisions, the options it rejected, and the conversation turn for whoever has it locally.

@@ -123,6 +123,58 @@
       "default": true,
       "type": "boolean"
     },
+    "rules": {
+      "default": {
+        "path": "docs/rules.md",
+        "idPattern": "R\\d+",
+        "testGlobs": [
+          "**/*.test.*",
+          "**/*_test.*",
+          "**/*.spec.*",
+          "tests/**",
+          "test/**",
+          "spec/**"
+        ]
+      },
+      "type": "object",
+      "properties": {
+        "path": {
+          "default": "docs/rules.md",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "idPattern": {
+          "default": "R\\d+",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "testGlobs": {
+          "default": [
+            "**/*.test.*",
+            "**/*_test.*",
+            "**/*.spec.*",
+            "tests/**",
+            "test/**",
+            "spec/**"
+          ],
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "required": [
+        "path",
+        "idPattern",
+        "testGlobs"
+      ],
+      "additionalProperties": false
+    },
     "agents": {
       "default": [
         "claude-code"
@@ -164,6 +216,7 @@
     "inboxMaxAgeDays",
     "inbox",
     "updateCheck",
+    "rules",
     "agents",
     "setupHintOff"
   ],

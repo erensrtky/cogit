@@ -1,7 +1,33 @@
 import { z } from "zod";
+import { DEFAULT_RULES } from "../rules.js";
 import { IsoDate } from "./common.js";
 
 export const CONFIG_SCHEMA = 1;
+
+/** A regular expression source that compiles; a rule id pattern must. */
+const RegexSource = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((source) => {
+    try {
+      new RegExp(source);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "not a valid regular expression");
+
+/** Where the rules file is, what a rule id looks like, which files are tests. */
+export const RulesConfig = z.object({
+  path: z.string().trim().min(1).max(500).default(DEFAULT_RULES.path),
+  idPattern: RegexSource.default(DEFAULT_RULES.idPattern),
+  testGlobs: z
+    .array(z.string().trim().min(1).max(500))
+    .max(100)
+    .default(() => [...DEFAULT_RULES.testGlobs]),
+});
 
 export const Config = z.object({
   schema: z.literal(CONFIG_SCHEMA),
@@ -117,6 +143,16 @@ export const Config = z.object({
    * chat's start when one is out. Only that request leaves the machine.
    */
   updateCheck: z.boolean().default(true),
+  /**
+   * The repository rules `cogit rules`, `why` and `pr` read: the rules file,
+   * the rule id pattern and the test file globs. A repository without the file
+   * has no rules, and everything reads as before.
+   */
+  rules: RulesConfig.default(() => ({
+    path: DEFAULT_RULES.path,
+    idPattern: DEFAULT_RULES.idPattern,
+    testGlobs: [...DEFAULT_RULES.testGlobs],
+  })),
   agents: z.array(z.string().min(1)).default(["claude-code"]),
   /** Project roots ("don't ask again" in this project) where the setup hint stays silent. */
   setupHintOff: z.array(z.string().min(1)).default([]),

@@ -32,6 +32,7 @@ import { openPanel, openProject } from "./commands/open.js";
 import { pr } from "./commands/pr.js";
 import { installPrAction, prActionHint } from "./commands/pr-action.js";
 import { pruneRecords } from "./commands/prune.js";
+import { rules } from "./commands/rules.js";
 import { search } from "./commands/search.js";
 import { readStdin, sessionShow, sessionWrite } from "./commands/session.js";
 import { shapeMessage } from "./commands/shape.js";
@@ -297,6 +298,34 @@ export function createProgram(makeIo: IoFactory = processIo, deps: ProgramDeps =
       run(async (file: string, _opts: unknown, cmd: Command) => {
         const result = await adrLint({ dir: subcommandDir(cmd), io: makeIo(false), file });
         if (result.errors.length > 0) {
+          const setCode =
+            deps.exitCode ??
+            ((code: number) => {
+              process.exitCode = code;
+            });
+          setCode(1);
+        }
+      }),
+    );
+
+  program
+    .command("rules")
+    .description("list the repository's rules with the files that tag them and their tests")
+    .helpGroup("Read:")
+    .argument("[dir]", "project directory", ".")
+    .option("-C, --dir <dir>", "project directory (same as the positional)")
+    .option("--json", "print JSON instead of text")
+    .option("--check", "report repeated ids and tags that name no rule; exits 1 on one")
+    .addHelpText("after", examples("cogit rules", "cogit rules --json", "cogit rules --check"))
+    .action(
+      run(async (dir: string, opts: { dir?: string; json?: boolean; check?: boolean }) => {
+        const list = await rules({
+          dir: opts.dir ?? dir,
+          io: makeIo(false),
+          ...(opts.json === true ? { json: true } : {}),
+          ...(opts.check === true ? { check: true } : {}),
+        });
+        if (opts.check === true && list.problems.length > 0) {
           const setCode =
             deps.exitCode ??
             ((code: number) => {

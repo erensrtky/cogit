@@ -64,6 +64,33 @@ describe("the Pull request view", () => {
     expect(html).toContain("chore: bump the lockfile");
   });
 
+  it("reads as layers: the band, then rules and decisions open, thoughts and commits closed", () => {
+    const html = render(ready);
+    expect(html).toContain("5 things to look at");
+    expect(html).toContain("R13 changed");
+    expect(html.indexOf("things to look at")).toBeLessThan(html.indexOf('id="pr-layer-rules"'));
+    expect(html).toContain('<details class="pr-layer" id="pr-layer-rules" open="">');
+    expect(html).toContain('<details class="pr-layer" id="pr-layer-why" open="">');
+    expect(html).toContain('<details class="pr-layer" id="pr-layer-thoughts">');
+    expect(html).toContain('<details class="pr-layer" id="pr-layer-unlinked">');
+    // A changed rule shows its old text; the card names the rules it touches.
+    expect(html).toContain('id="pr-rule-R13"');
+    expect(html).toContain("<del>The map reads its data from the page.</del>");
+    expect(html).toContain("changed · tested");
+    expect(html).toContain("added · no test");
+    expect(html).toContain("Touched, unchanged");
+    expect(html).toContain('class="pr-rule-tag"');
+    expect(html).toContain("The map carries its data in the page");
+    expect(html).toContain('id="pr-commit-bbbbbbb"');
+    expect(html).toContain('id="pr-thought-m4"');
+  });
+
+  it("says there is nothing to look at when the band is empty", () => {
+    const html = render({ ...ready, model: { ...ready.model, attention: [], rules: [] } });
+    expect(html).toContain("Nothing to look at.");
+    expect(html).toContain("This branch changes no rule and touches none.");
+  });
+
   it("says a saved page shows the branch it was built on", () => {
     expect(render(ready)).toContain("As of ");
     expect(render(undefined)).toContain("when this page was built");

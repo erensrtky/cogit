@@ -1,6 +1,8 @@
 import type { ViewPullRequest, ViewShapeTool } from "../../cli/src/view/model.js";
 import { flowToMermaid } from "../../cli/src/view/shape.js";
 
+export { ruleState } from "../../cli/src/view/rule-state.js";
+
 /** What the Pull request view shows: the branch, or why there is nothing to show. */
 export type PullRequestState =
   /** Outside git, before the first commit, or no merge target was found. */
@@ -46,4 +48,14 @@ export function shapeDiagram(tools: readonly ViewShapeTool[] | undefined): strin
   );
   if (tool === undefined) return undefined;
   return tool.kind === "flow" ? flowToMermaid(tool.text) : tool.text;
+}
+
+/** `3 things to look at`, singular where it is one: the band's heading. */
+export function attentionHeading(count: number): string {
+  return `${count} ${count === 1 ? "thing" : "things"} to look at`;
+}
+
+/** A layer anchor (`rule-R13`) as the element id the view gives it, apart from the map's other ids. */
+export function domAnchor(anchor: string): string {
+  return `pr-${anchor}`;
 }

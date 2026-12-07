@@ -3,7 +3,9 @@ import { CLI_ONLY, panelSettingFields } from "./settings.js";
 
 /** How a default reads in the guide. */
 function formatDefault(value: unknown): string {
-  return `\`${Array.isArray(value) ? value.join(", ") : String(value)}\``;
+  if (Array.isArray(value)) return `\`${value.join(", ")}\``;
+  if (value !== null && typeof value === "object") return `\`${JSON.stringify(value)}\``;
+  return `\`${String(value)}\``;
 }
 
 /**

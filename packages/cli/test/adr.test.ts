@@ -330,14 +330,18 @@ describe("ADRs in why, pr and adr", () => {
         status: "proposed",
         files: [],
         changed: true,
+        added: true,
       },
     ]);
     const text = io.lines.join("\n");
-    expect(text).toContain("## Decisions this PR falls under");
+    expect(text).toContain("<summary><strong>Decisions this PR falls under</strong></summary>");
     expect(text).toContain(
-      "- ADR 0002 Pools live in src/pool (proposed) — `docs/adr/0002-new.md` — changed in this PR",
+      '- <a id="adr-0002"></a>ADR 0002 Pools live in src/pool (proposed) — `docs/adr/0002-new.md` — added in this PR',
     );
-    expect(text.indexOf("## Decisions this PR")).toBeGreaterThan(text.indexOf("## Thoughts"));
+    // The band names both ADR files, and the decisions layer comes before the thoughts.
+    expect(text).toContain("- [ADR 0001 changed](#adr-0001)");
+    expect(text).toContain("- [ADR 0002 added](#adr-0002)");
+    expect(text.indexOf("Decisions this PR")).toBeLessThan(text.indexOf("<strong>Thoughts"));
   });
 
   it("matches changed files to the scope and lists a deleted ADR by path", async () => {
@@ -378,10 +382,12 @@ describe("ADRs in why, pr and adr", () => {
       { includeFiles: true, includeSummaries: true, includeShapes: true },
     );
     expect(text).toContain(
-      "- ADR 0001 Only the repository layer reaches the database — `docs/adr/0001-db.md`\n" +
+      '- <a id="adr-0001"></a>ADR 0001 Only the repository layer reaches the database — `docs/adr/0001-db.md`\n' +
         "  - `src/db/pool.ts`\n  - `src/users/repo.ts`",
     );
-    expect(text).toContain("- ADR 0002 — `docs/adr/0002-gone.md` — removed in this PR");
+    expect(text).toContain(
+      `- <a id="adr-0002"></a>ADR 0002 — \`docs/adr/0002-gone.md\` — removed in this PR`,
+    );
   });
 
   it("lists ADRs with the thought behind their first commit", async () => {
