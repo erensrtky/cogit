@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { adrLine, adrsCovering, loadAdrs } from "../adr.js";
 import { blameCommitHashes, findGitRoot } from "../git.js";
 import { CliError, type Io } from "../io.js";
+import { parseRules, readRulesText, ruleIdsInText, ruleLine } from "../rules.js";
 import { projectPaths } from "../store/paths.js";
 import { resolveProjectRoot } from "../store/root.js";
-import { loadProject } from "../store/stores.js";
+import { loadConfig, loadProject } from "../store/stores.js";
 import type { ViewNode } from "../view/model.js";
 import { type CommitThought, gitMessage, parseBlameTarget, thoughtsForCommits } from "./blame.js";
 import { shortHash, stamp } from "./log.js";
@@ -260,14 +261,14 @@ export async function why(opts: WhyOptions): Promise<WhyHit[]> {
     }
     if (lineHits.length > 0) {
       printHits(io, lineHits);
-      await printCoveringAdrs(io, root, file);
+      await printFileContext(io, root, file);
       return lineHits;
     }
 
     const fileHits = await collectWhy(root, file, io.env);
     if (fileHits.length === 0) {
       io.out(`No decisions or rejected alternatives recorded for ${file}.`);
-      await printCoveringAdrs(io, root, file);
+      await printFileContext(io, root, file);
       return fileHits;
     }
     io.out(`No thought recorded for ${file}:${line}.`);
@@ -275,19 +276,51 @@ export async function why(opts: WhyOptions): Promise<WhyHit[]> {
     io.out("Thoughts behind the rest of the file:");
     io.out("");
     printHits(io, fileHits);
-    await printCoveringAdrs(io, root, file);
+    await printFileContext(io, root, file);
     return fileHits;
   }
 
   const hits = await collectWhy(root, file, io.env);
   if (hits.length === 0) {
     io.out(`No decisions or rejected alternatives recorded for ${file}.`);
-    await printCoveringAdrs(io, root, file);
+    await printFileContext(io, root, file);
     return hits;
   }
   printHits(io, hits);
-  await printCoveringAdrs(io, root, file);
+  await printFileContext(io, root, file);
   return hits;
+}
+
+/** What binds the file beyond its thoughts: the rules it tags, then the ADRs that cover it. */
+async function printFileContext(io: Io, root: string, file: string): Promise<void> {
+  await printFileRules(io, root, file);
+  await printCoveringAdrs(io, root, file);
+}
+
+/**
+ * The rules the file's `@rule` tags name, with their text, read from the
+ * working tree. A tag naming no rule is shown as such. A repository without a
+ * rules file, or a file without tags, prints nothing.
+ */
+async function printFileRules(io: Io, root: string, file: string): Promise<void> {
+  const gitRoot = await findGitRoot(root);
+  if (gitRoot === undefined) return;
+  const repoPath = repositoryPath(gitRoot, root, file);
+  if (repoPath === undefined) return;
+  const settings = (await loadConfig(io.env)).rules;
+  if (repoPath === settings.path) return;
+  const rulesText = await readRulesText(gitRoot, settings, io.env);
+  if (rulesText === undefined) return;
+  const text = await readFile(resolve(root, file), "utf8").catch(() => "");
+  const ids = ruleIdsInText(text, settings.idPattern);
+  if (ids.length === 0) return;
+  const rules = parseRules(rulesText, settings.idPattern).rules;
+  io.out("");
+  io.out("Rules on this file:");
+  for (const id of ids) {
+    const rule = rules.find((candidate) => candidate.id === id);
+    io.out(`  ${rule === undefined ? `${id} (no such rule in ${settings.path})` : ruleLine(rule)}`);
+  }
 }
 
 /**

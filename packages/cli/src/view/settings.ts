@@ -272,6 +272,16 @@ export const CLI_ONLY: CliSetting[] = [
       "past this age the commit gets no trailer instead of a wrong one.",
   },
   {
+    key: "rules",
+    label: "Rules",
+    help: "Where the repository's rules are, what a rule id looks like, which files are tests.",
+    details:
+      "`path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the " +
+      "rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule " +
+      "tested. `cogit rules`, `why` and `pr` read them; a repository without the file has no " +
+      'rules. Set them as JSON: `cogit config set rules \'{"path":"docs/rules.md"}\'`.',
+  },
+  {
     key: "serverPort",
     label: "Server port",
     help: "Port of the local map server on 127.0.0.1.",

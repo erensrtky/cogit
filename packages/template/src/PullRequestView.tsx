@@ -1,12 +1,21 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { ViewPullRequest } from "../../cli/src/view/model.js";
 import { type CopyState, copyText } from "./clipboard.js";
 import { loadPullRequest } from "./data.js";
 import { formatStamp } from "./format.js";
 import { MermaidDiagram } from "./MermaidDiagram.js";
-import { pullRequestCounts, pullRequestState, shapeDiagram } from "./pullRequest.js";
+import {
+  attentionHeading,
+  domAnchor,
+  pullRequestCounts,
+  pullRequestState,
+  ruleState,
+  shapeDiagram,
+} from "./pullRequest.js";
 
-type Thought = ViewPullRequest["model"]["thoughts"][number];
+type Model = ViewPullRequest["model"];
+type Thought = Model["thoughts"][number];
+type Rule = NonNullable<Model["rules"]>[number];
 
 type Asked =
   | { status: "embedded" }
@@ -20,8 +29,11 @@ type Asked =
  * served asks for the branch each time the view opens, and again whenever the
  * window comes back into view (the user switched branches in a terminal),
  * since switching branches does not rebuild the map; a saved page shows the branch it was built on and
- * says so. A thought opens its card, where the Shape and the diff are; the copy
- * button takes the same Markdown `cogit pr` prints.
+ * says so. The branch reads as layers: a band of what asks to be looked at,
+ * then the rules, the ADRs, the thoughts and the commits no thought explains;
+ * the band and the first two layers start open. A thought opens its card,
+ * where the Shape and the diff are; the copy button takes the same Markdown
+ * `cogit pr` prints.
  */
 export function PullRequestView({
   pr,
@@ -151,28 +163,176 @@ function PullRequestBody({
         </section>
       ) : null}
 
-      {model.thoughts.length > 0 ? (
-        <section className="pr-section">
-          <h3>Thoughts</h3>
-          {model.thoughts.map((thought) => (
-            <ThoughtCard key={thought.id} thought={thought} onSelect={onSelect} />
-          ))}
-        </section>
-      ) : null}
+      <AttentionBand model={model} />
 
-      {model.unlinked.length > 0 ? (
-        <section className="pr-section">
-          <h3>Commits without a recorded thought</h3>
+      <Layer anchor="layer-rules" number={1} title="Rules" open>
+        <RulesLayer rules={model.rules ?? []} />
+      </Layer>
+
+      <Layer anchor="layer-why" number={2} title="Why: the decisions it falls under" open>
+        {(model.adrs ?? []).length === 0 ? (
+          <p className="muted">No ADR covers the files this branch changes.</p>
+        ) : (
+          <ul className="pr-adrs">
+            {(model.adrs ?? []).map((adr) => (
+              <li key={adr.file} id={domAnchor(`adr-${adr.id}`)}>
+                <strong>ADR {adr.id}</strong> {adr.removed === true ? "" : adr.title}
+                {adr.status === "proposed" && adr.removed !== true ? (
+                  <span className="muted"> (proposed)</span>
+                ) : null}{" "}
+                <span className="muted">
+                  — {adr.file}
+                  {adr.removed === true
+                    ? " — removed in this branch"
+                    : adr.added === true
+                      ? " — added in this branch"
+                      : adr.changed
+                        ? " — changed in this branch"
+                        : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Layer>
+
+      <Layer anchor="layer-thoughts" number={3} title={`Thoughts (${model.thoughts.length})`}>
+        {model.thoughts.length === 0 ? (
+          <p className="muted">No recorded thought is behind these commits.</p>
+        ) : (
+          model.thoughts.map((thought) => (
+            <ThoughtCard key={thought.id} thought={thought} onSelect={onSelect} />
+          ))
+        )}
+      </Layer>
+
+      <Layer
+        anchor="layer-unlinked"
+        number={4}
+        title={`Commits without a recorded thought (${model.unlinked.length})`}
+      >
+        {model.unlinked.length === 0 ? (
+          <p className="muted">None: every commit carries a recorded thought.</p>
+        ) : (
           <ul className="pr-commits">
             {model.unlinked.map((commit) => (
-              <li key={commit.full}>
+              <li key={commit.full} id={domAnchor(`commit-${commit.short}`)}>
                 <code>{commit.short}</code> {commit.subject}
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
+        )}
+      </Layer>
     </div>
+  );
+}
+
+/**
+ * Opens the layers around an anchor's element and scrolls to it, marking it
+ * for a moment so the eye finds it.
+ */
+function goTo(anchor: string): void {
+  const target = document.getElementById(domAnchor(anchor));
+  if (target === null) return;
+  for (let node: HTMLElement | null = target; node !== null; node = node.parentElement)
+    if (node instanceof HTMLDetailsElement) node.open = true;
+  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  target.classList.add("pr-flash");
+  window.setTimeout(() => target.classList.remove("pr-flash"), 1400);
+}
+
+/** The band: what asks to be looked at, each line taking you to its layer. */
+function AttentionBand({ model }: { model: Model }) {
+  const items = model.attention ?? [];
+  if (items.length === 0)
+    return (
+      <section className="pr-band pr-band-empty">
+        <p>Nothing to look at.</p>
+      </section>
+    );
+  return (
+    <section className="pr-band">
+      <h3>{attentionHeading(items.length)}</h3>
+      <ul>
+        {items.map((item, index) => (
+          <li key={`${item.anchor}-${item.kind}-${index}`} className={`pr-band-${item.kind}`}>
+            <button type="button" className="link-button" onClick={() => goTo(item.anchor)}>
+              {item.text}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One layer of the onion, a `<details>` the reader opens and closes. */
+function Layer({
+  anchor,
+  number,
+  title,
+  open = false,
+  children,
+}: {
+  anchor: string;
+  number: number;
+  title: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="pr-layer" id={domAnchor(anchor)} open={open}>
+      <summary>
+        <span className="pr-layer-number">{number}</span> {title}
+      </summary>
+      <div className="pr-layer-body">{children}</div>
+    </details>
+  );
+}
+
+/** Layer 1: the rules the branch changes, then the ones it touches without changing. */
+function RulesLayer({ rules }: { rules: readonly Rule[] }) {
+  if (rules.length === 0)
+    return <p className="muted">This branch changes no rule and touches none.</p>;
+  const changed = rules.filter((rule) => rule.change !== "touched");
+  const touched = rules.filter((rule) => rule.change === "touched");
+  return (
+    <>
+      {changed.length > 0 ? (
+        <ul className="pr-rules">
+          {changed.map((rule) => (
+            <RuleItem key={rule.id} rule={rule} />
+          ))}
+        </ul>
+      ) : null}
+      {touched.length > 0 ? (
+        <>
+          <h4>Touched, unchanged</h4>
+          <ul className="pr-rules">
+            {touched.map((rule) => (
+              <RuleItem key={rule.id} rule={rule} />
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function RuleItem({ rule }: { rule: Rule }) {
+  return (
+    <li id={domAnchor(`rule-${rule.id}`)} className={`pr-rule pr-rule-${rule.change}`}>
+      <strong>{rule.id}</strong> {rule.change === "removed" ? <del>{rule.text}</del> : rule.text}{" "}
+      <span className={`pr-rule-state${rule.tested ? "" : " pr-rule-untested"}`}>
+        {ruleState(rule)}
+      </span>
+      {rule.source === undefined ? null : <span className="muted"> · {rule.source}</span>}
+      {rule.oldText === undefined ? null : (
+        <div className="muted pr-rule-old">
+          was: <del>{rule.oldText}</del>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -184,12 +344,14 @@ function ThoughtCard({
   onSelect: (sessionId: string, messageId: string) => void;
 }) {
   const diagram = shapeDiagram(thought.shape);
+  // The Shape is drawn only once the reader opens it: a closed box has no size to fit it to.
+  const [more, setMore] = useState(false);
   const rejected = [
     ...thought.alternatives,
     ...thought.agentDecisions.flatMap((decision) => decision.alternatives),
   ];
   return (
-    <article className="pr-thought">
+    <article className="pr-thought" id={domAnchor(`thought-${thought.id}`)}>
       <button
         type="button"
         className="pr-thought-title"
@@ -199,6 +361,21 @@ function ThoughtCard({
         <span className="muted">{thought.label}</span> {thought.title}
       </button>
       <p className="muted pr-session">{thought.sessionTitle}</p>
+      {(thought.rules ?? []).length > 0 ? (
+        <p className="pr-thought-rules">
+          {(thought.rules ?? []).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="pr-rule-tag"
+              title="Go to the rule"
+              onClick={() => goTo(`rule-${id}`)}
+            >
+              {id}
+            </button>
+          ))}
+        </p>
+      ) : null}
       {thought.why ? <p>Why: {thought.why}</p> : null}
       {thought.agentDecisions.length > 0 ? (
         <ul>
@@ -242,16 +419,24 @@ function ThoughtCard({
           </ul>
         </>
       ) : null}
-      {diagram === undefined ? null : (
-        <MermaidDiagram source={diagram} className="pr-shape" interactive wheelZoom={false} />
-      )}
-      <ul className="pr-commits">
-        {thought.commits.map((commit) => (
-          <li key={commit.full}>
-            <code>{commit.short}</code> {commit.subject}
-          </li>
-        ))}
-      </ul>
+      <details
+        className="pr-more"
+        onToggle={(event) => setMore((event.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary>
+          {diagram === undefined ? "Commits" : "Shape and commits"} ({thought.commits.length})
+        </summary>
+        {diagram === undefined || !more ? null : (
+          <MermaidDiagram source={diagram} className="pr-shape" interactive wheelZoom={false} />
+        )}
+        <ul className="pr-commits">
+          {thought.commits.map((commit) => (
+            <li key={commit.full}>
+              <code>{commit.short}</code> {commit.subject}
+            </li>
+          ))}
+        </ul>
+      </details>
     </article>
   );
 }

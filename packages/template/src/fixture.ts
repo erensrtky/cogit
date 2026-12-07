@@ -289,9 +289,58 @@ export const fixture: LineageViewModel = {
               files: ["packages/template/src/fixture.ts"],
             },
           ],
+          rules: ["R13", "R14", "R2"],
         },
       ],
       unlinked: [{ full: "b".repeat(40), short: "bbbbbbb", subject: "chore: bump the lockfile" }],
+      // A pull request with rules: one changed, one added without a test, one only touched.
+      rules: [
+        {
+          id: "R13",
+          text: "The map reads its data from the page, never from a fetch.",
+          oldText: "The map reads its data from the page.",
+          source: "ADR-0004",
+          change: "changed",
+          tested: true,
+          files: ["packages/template/src/fixture.ts"],
+        },
+        {
+          id: "R14",
+          text: "A fixture session starts after the one before it.",
+          change: "added",
+          tested: false,
+          files: ["packages/template/src/fixture.ts"],
+        },
+        {
+          id: "R2",
+          text: "Every map renders without a server.",
+          change: "touched",
+          tested: true,
+          files: ["packages/template/src/fixture.ts"],
+        },
+      ],
+      adrs: [
+        {
+          id: "0004",
+          file: "docs/adr/0004-map-data-in-the-page.md",
+          title: "The map carries its data in the page",
+          status: "accepted",
+          files: ["packages/template/src/fixture.ts"],
+          changed: false,
+        },
+      ],
+      attention: [
+        { kind: "rule-changed", text: "R13 changed", anchor: "rule-R13" },
+        { kind: "rule-added", text: "R14 added", anchor: "rule-R14" },
+        { kind: "rule-untested", text: "R14 has no test", anchor: "rule-R14" },
+        {
+          kind: "dependency",
+          text: "new dependency: @xyflow/react",
+          anchor: "thought-m4",
+          file: "packages/template/package.json",
+        },
+        { kind: "unlinked", text: "commit bbbbbbb has no thought", anchor: "commit-bbbbbbb" },
+      ],
     },
   },
   diffs: {

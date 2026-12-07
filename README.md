@@ -88,6 +88,10 @@ including the option that was rejected.*
 - **Your ADRs next to the code**: `cogit why` and `cogit pr` name the architecture decisions
   whose scope covers the code, and `cogit adr` lists them with the thought behind each
   ([more](docs/guide/adr.md)).
+- **Rules on top of the pull request**: one line per rule in `docs/rules.md`, `@rule R12` in
+  the code that keeps it; `cogit pr` and the map open with what to look at (rules changed or
+  untested, new dependencies, migrations) before the thoughts and the diff
+  ([more](docs/guide/rules.md)).
 - **Intent, Shape, Code**: a message that landed commits shows why it happened, a small
   picture of what the change does (a diagram, a before/after or interface table, an example
   or plain steps), and the diff, in one place.
@@ -164,6 +168,7 @@ cogit open .
 - [Reading the lineage](docs/guide/reading-the-lineage.md): `log`, `show`, `blame`, `why`,
   `search`
 - [Pull requests](docs/guide/pull-requests.md): `cogit pr`
+- [Rules](docs/guide/rules.md): `docs/rules.md`, `@rule` tags, `cogit rules`
 - [Teams and git](docs/guide/teams-and-git.md): what is shared, the trailer, the hooks
 - [Recording and cost](docs/guide/recording-and-cost.md): who writes the record, what it
   costs

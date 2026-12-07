@@ -172,6 +172,14 @@ Messages whose commits changed at least this many lines get a quiet mark on the 
 
 A commit made hours after the last message is probably not about that message, so past this age the commit gets no trailer instead of a wrong one.
 
+### Rules
+
+`rules` · default `{"path":"docs/rules.md","idPattern":"R\\d+","testGlobs":["**/*.test.*","**/*_test.*","**/*.spec.*","tests/**","test/**","spec/**"]}`
+
+**Where the repository's rules are, what a rule id looks like, which files are tests.**
+
+`path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule tested. `cogit rules`, `why` and `pr` read them; a repository without the file has no rules. Set them as JSON: `cogit config set rules '{"path":"docs/rules.md"}'`.
+
 ### Server port
 
 `serverPort` · default `4747`

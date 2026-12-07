@@ -9,6 +9,7 @@ part in detail.
 | [The map](map.md) | Sessions, branches, the "Your turn" inbox, files, search, resuming or forking a session, the people filter |
 | [Reading the lineage](reading-the-lineage.md) | `log`, `show`, `blame`, `why`, `search` in the terminal, and how the agent uses them |
 | [Pull requests](pull-requests.md) | `cogit pr`: a review-ready description with the decisions behind the code |
+| [Rules](rules.md) | `docs/rules.md`, `@rule` tags, `cogit rules`, and the band on top of a pull request |
 | [Architecture decisions](adr.md) | How `why`, `pr` and `cogit adr` show the ADRs in your repository, and how to write one |
 | [Teams and git](teams-and-git.md) | What is shared, the `Thought:` trailer, the git hooks, teammates' records |
 | [Recording and cost](recording-and-cost.md) | Who writes the record, the side model, what it costs |
