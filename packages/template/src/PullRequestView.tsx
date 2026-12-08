@@ -403,7 +403,15 @@ function RuleItem({ rule }: { rule: Rule }) {
   return (
     <li id={domAnchor(`rule-${rule.id}`)} className={`pr-rule pr-rule-${rule.change}`}>
       <strong>{rule.id}</strong> {rule.change === "removed" ? <del>{rule.text}</del> : rule.text}{" "}
-      <span className={`pr-rule-state${rule.tested ? "" : " pr-rule-untested"}`}>
+      <span
+        className={`pr-rule-state${
+          rule.testStatus === "failing"
+            ? " pr-rule-failing"
+            : rule.tested || rule.testStatus === "passing"
+              ? ""
+              : " pr-rule-untested"
+        }`}
+      >
         {ruleState(rule)}
       </span>
       {rule.source === undefined ? null : <span className="muted"> · {rule.source}</span>}

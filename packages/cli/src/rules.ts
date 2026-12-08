@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { globToRegExp } from "./adr.js";
 import { withLock } from "./store/lock.js";
+import type { RuleTestStatus } from "./test-results.js";
 
 const exec = promisify(execFile);
 
@@ -16,8 +17,10 @@ const exec = promisify(execFile);
  * is merged is accepted. Code says which rules it keeps with a tag anywhere in
  * a file, `@rule R12` (several: `@rule R12 R13`); cogit does not know comment
  * syntax, it searches the text, and a tag covers the whole file. A rule tagged
- * in a test file counts as tested; whether that test passes is not cogit's to
- * say. Everything is read from the repository when asked, nothing is recorded.
+ * in a test file counts as tested. Whether that test passes comes only from
+ * the JUnit files the user's test tool wrote (`testResults`, see
+ * `test-results.ts`); cogit runs nothing. Everything is read from the
+ * repository when asked, nothing is recorded.
  */
 
 /** Where the rules are and what they look like; `rules` in the config. */
@@ -28,12 +31,18 @@ export interface RulesSettings {
   idPattern: string;
   /** Repository-relative globs of test files. */
   testGlobs: string[];
+  /**
+   * Repository-relative JUnit XML files a test tool wrote. Empty: no test
+   * results are read, and a rule is only tested or not.
+   */
+  testResults: string[];
 }
 
 export const DEFAULT_RULES: RulesSettings = {
   path: "docs/rules.md",
   idPattern: "R\\d+",
   testGlobs: ["**/*.test.*", "**/*_test.*", "**/*.spec.*", "tests/**", "test/**", "spec/**"],
+  testResults: [],
 };
 
 export interface Rule {
@@ -67,6 +76,17 @@ export interface RuleTag {
 /** An id that does not run on into a longer one: `R1` is not `R12`. */
 function idSource(idPattern: string): string {
   return `(?:${idPattern})(?![\\w-])`;
+}
+
+/**
+ * The rule ids a free text names (a test case's name), in order, without
+ * repeats; an id inside a longer word (`XR12`, `R123`) is not one.
+ */
+export function ruleIdsIn(text: string, idPattern: string = DEFAULT_RULES.idPattern): string[] {
+  const ids: string[] = [];
+  const id = new RegExp(`(?<![\\w-])${idSource(idPattern)}`, "g");
+  for (const found of text.matchAll(id)) if (!ids.includes(found[0])) ids.push(found[0]);
+  return ids;
 }
 
 /** The rules of a rules file's text. Never throws: a line that is not a rule is skipped or reported. */
@@ -212,6 +232,12 @@ export interface RuleReport {
   tags: number;
   tests: number;
   tested: boolean;
+  /**
+   * What the test results say, present only when results were read and are
+   * not older than the head: every matching case passes, one fails, or none
+   * matches (then `tested` alone tells).
+   */
+  testStatus?: RuleTestStatus;
 }
 
 /** Each rule with the files that tag it. A repeated id keeps its first line. */
@@ -219,6 +245,7 @@ export function reportRules(
   rules: readonly Rule[],
   tags: readonly RuleTag[],
   testGlobs: readonly string[],
+  testStatuses?: ReadonlyMap<string, RuleTestStatus>,
 ): RuleReport[] {
   const filesOf = new Map<string, Set<string>>();
   for (const tag of tags)
@@ -237,6 +264,7 @@ export function reportRules(
       tags: files.length,
       tests: testFiles.length,
       tested: testFiles.length > 0,
+      ...(testStatuses === undefined ? {} : { testStatus: testStatuses.get(rule.id) ?? "none" }),
     });
   }
   return out;

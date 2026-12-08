@@ -333,6 +333,7 @@ export const fixture: LineageViewModel = {
           text: "Every map renders without a server.",
           change: "touched",
           tested: true,
+          testStatus: "failing",
           files: ["packages/template/src/fixture.ts"],
         },
       ],
@@ -349,6 +350,7 @@ export const fixture: LineageViewModel = {
       attention: [
         { kind: "rule-changed", text: "R13 changed", anchor: "rule-R13" },
         { kind: "rule-added", text: "R14 added", anchor: "rule-R14" },
+        { kind: "rule-test-failing", text: "R2's test is failing", anchor: "rule-R2" },
         { kind: "rule-untested", text: "R14 has no test", anchor: "rule-R14" },
         {
           kind: "dependency",

@@ -280,7 +280,9 @@ export const CLI_ONLY: CliSetting[] = [
     details:
       "`path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the " +
       "rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule " +
-      "tested. `cogit rules`, `why` and `pr` read them; a repository without the file has no " +
+      "tested, `testResults` the JUnit XML files a test tool wrote (empty by default): with " +
+      "them a rule's test reads passing or failing, unless the files are older than the head. " +
+      "`cogit rules`, `why` and `pr` read them; a repository without the file has no " +
       'rules. Set them as JSON: `cogit config set rules \'{"path":"docs/rules.md"}\'`.',
   },
   {

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
 import { init } from "../src/commands/init.js";
 import { pr } from "../src/commands/pr.js";
 import { why } from "../src/commands/why.js";
+import { createProgram } from "../src/program.js";
 import { DEFAULT_RULES, parseRules } from "../src/rules.js";
 import type { Session } from "../src/schema/session.js";
 import { projectPaths } from "../src/store/paths.js";
@@ -333,6 +334,46 @@ describe("the band and the rules layer in pr and why", () => {
       ["R1", "touched", true],
     ]);
     expect(model.attention).toEqual([]);
+  });
+
+  it("reads test results: a failing test in the band, stale results said instead", async () => {
+    await commit(
+      { "docs/rules.md": "- R1: Cents only\n- R12: Ends after starts\n" },
+      "docs: rules",
+    );
+    await git("branch", "main");
+    await commit(
+      { "src/price.ts": `// ${TAG} R1 R12\n`, "src/price.test.ts": `// ${TAG} R1\n` },
+      "feat: price",
+      H,
+    );
+    await createProgram(() => fakeIo(env)).parseAsync(
+      ["config", "set", "rules", JSON.stringify({ testResults: ["reports/junit.xml"] })],
+      { from: "user" },
+    );
+    await write({
+      "reports/junit.xml":
+        '<testsuite><testcase name="R12 rejects an end before the start"><failure/></testcase>' +
+        '<testcase name="cents" classname="src/price.test.ts"/></testsuite>',
+    });
+    let out = fakeIo(env);
+    let model = await pr({ dir: root, base: "main", io: out });
+    expect(model.rules.map((rule) => [rule.id, rule.tested, rule.testStatus])).toEqual([
+      ["R1", true, "passing"],
+      ["R12", false, "failing"],
+    ]);
+    expect(model.attention.map((item) => item.text)).toEqual(["R12's test is failing"]);
+    expect(out.lines.join("\n")).toContain("— test failing");
+
+    const old = new Date("2000-01-01T00:00:00Z");
+    await utimes(join(root, "reports/junit.xml"), old, old);
+    out = fakeIo(env);
+    model = await pr({ dir: root, base: "main", io: out });
+    expect(model.rules.map((rule) => rule.testStatus)).toEqual([undefined, undefined]);
+    expect(model.attention.map((item) => item.text)).toEqual([
+      "test results are older than the head",
+      "R12 has no test",
+    ]);
   });
 
   it("why names the rules a file tags, with their text", async () => {

@@ -53,6 +53,12 @@ describe("the Pull request view", () => {
     expect(shapeDiagram([{ kind: "flow", text: flow }])).toContain("flowchart TD");
   });
 
+  it("marks a rule whose test fails and says so in the band", () => {
+    const html = render(ready);
+    expect(html).toContain("R2&#x27;s test is failing");
+    expect(html).toMatch(/class="pr-rule-state pr-rule-failing">test failing</);
+  });
+
   it("shows the branch's goal, thoughts and unrecorded commits with a copy button", () => {
     const html = render(ready);
     expect(html).toContain("feat/template");
@@ -66,7 +72,7 @@ describe("the Pull request view", () => {
 
   it("reads as layers: the band, then rules and decisions open, thoughts and commits closed", () => {
     const html = render(ready);
-    expect(html).toContain("5 things to look at");
+    expect(html).toContain("6 things to look at");
     expect(html).toContain("R13 changed");
     expect(html.indexOf("things to look at")).toBeLessThan(html.indexOf('id="pr-layer-rules"'));
     expect(html).toContain('<details class="pr-layer" id="pr-layer-rules" open="">');
@@ -91,7 +97,7 @@ describe("the Pull request view", () => {
     expect(html).toContain("The map reads its data from the page, never from a fetch.");
     expect(html).toContain("Only the template layer writes the map&#x27;s HTML.");
     expect(html.indexOf("Suggested, not yet written")).toBeLessThan(
-      html.indexOf("5 things to look at"),
+      html.indexOf("6 things to look at"),
     );
     // A saved page has no server to write through, so no button.
     expect(html).not.toContain(">Write<");

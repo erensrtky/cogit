@@ -134,7 +134,8 @@
           "tests/**",
           "test/**",
           "spec/**"
-        ]
+        ],
+        "testResults": []
       },
       "type": "object",
       "properties": {
@@ -166,12 +167,23 @@
             "minLength": 1,
             "maxLength": 500
           }
+        },
+        "testResults": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
         }
       },
       "required": [
         "path",
         "idPattern",
-        "testGlobs"
+        "testGlobs",
+        "testResults"
       ],
       "additionalProperties": false
     },

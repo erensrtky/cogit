@@ -1,5 +1,6 @@
 import { globToRegExp } from "./adr.js";
 import { isTestFile, type Rule, type RuleTag } from "./rules.js";
+import type { RuleTestStatus } from "./test-results.js";
 
 /**
  * The pull request as layers (an onion): on top a short band of what asks to
@@ -24,6 +25,11 @@ export interface PrRule {
   change: PrRuleChange;
   /** A test file tags the rule at the head. Always false for a removed rule. */
   tested: boolean;
+  /**
+   * What the test results say about the rule, present only when results were
+   * read and are not older than the head. Never set on a removed rule.
+   */
+  testStatus?: RuleTestStatus;
   /** The branch's changed files that tag the rule, sorted. */
   files: string[];
   /**
@@ -37,7 +43,9 @@ export type PrAttentionKind =
   | "rule-added"
   | "rule-changed"
   | "rule-removed"
+  | "rule-test-failing"
   | "rule-untested"
+  | "test-results-stale"
   | "adr"
   | "dependency"
   | "migration"
@@ -89,6 +97,8 @@ export function prRules(input: {
   headTags: readonly RuleTag[];
   changedFiles: readonly string[];
   testGlobs: readonly string[];
+  /** Each rule's status from fresh test results; absent when none were read. */
+  testStatuses?: ReadonlyMap<string, RuleTestStatus>;
 }): PrRule[] {
   const { added, changed, removed } = diffRules(input.base, input.head);
   const changedSet = new Set(input.changedFiles);
@@ -103,6 +113,10 @@ export function prRules(input: {
     }
   }
   const filesOf = (id: string) => [...(touchedBy.get(id) ?? [])].sort();
+  const statusOf = (id: string) =>
+    input.testStatuses === undefined
+      ? {}
+      : { testStatus: input.testStatuses.get(id) ?? ("none" as const) };
   const sourceOf = (rule: Rule) => (rule.source === undefined ? {} : { source: rule.source });
   const out: PrRule[] = [];
   const listed = new Set<string>();
@@ -124,6 +138,7 @@ export function prRules(input: {
         : {}),
       change: addedIds.has(rule.id) ? "added" : "changed",
       tested: tested.has(rule.id),
+      ...statusOf(rule.id),
       files: filesOf(rule.id),
     });
   }
@@ -148,6 +163,7 @@ export function prRules(input: {
       ...sourceOf(rule),
       change: "touched",
       tested: tested.has(rule.id),
+      ...statusOf(rule.id),
       files: filesOf(rule.id),
     });
   }
@@ -353,11 +369,13 @@ export interface AttentionInput {
   dependencies: readonly { name: string; file: string; anchor: string }[];
   migrations: readonly { file: string; anchor: string }[];
   unlinked: readonly { short: string; subject: string }[];
+  /** The test results are older than the head, so no rule's status was read from them. */
+  testResultsStale?: boolean;
 }
 
 /**
- * The band, in a fixed order: rules the branch changes, rules it adds or
- * touches that no test tags, ADRs it adds or changes, new dependencies,
+ * The band, in a fixed order: rules the branch changes, stale test results,
+ * rules whose test fails, rules it adds or touches that no test checks, ADRs it adds or changes, new dependencies,
  * migrations, and commits no thought explains.
  */
 export function buildAttention(input: AttentionInput): PrAttention[] {
@@ -370,8 +388,26 @@ export function buildAttention(input: AttentionInput): PrAttention[] {
     if (rule.change === "removed")
       out.push({ kind: "rule-removed", text: `${rule.id} removed`, anchor });
   }
+  if (input.testResultsStale === true)
+    out.push({
+      kind: "test-results-stale",
+      text: "test results are older than the head",
+      anchor: "layer-rules",
+    });
   for (const rule of input.rules)
-    if (rule.change !== "removed" && !rule.tested)
+    if (rule.change !== "removed" && rule.testStatus === "failing")
+      out.push({
+        kind: "rule-test-failing",
+        text: `${rule.id}'s test is failing`,
+        anchor: ruleAnchor(rule.id),
+      });
+  for (const rule of input.rules)
+    if (
+      rule.change !== "removed" &&
+      !rule.tested &&
+      rule.testStatus !== "passing" &&
+      rule.testStatus !== "failing"
+    )
       out.push({
         kind: "rule-untested",
         text: `${rule.id} has no test`,
