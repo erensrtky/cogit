@@ -14,6 +14,7 @@ import {
 } from "../attention.js";
 import { cogitIgnored, findGitRoot, gitUserEmail, readCommitFiles } from "../git.js";
 import { CliError, type Io } from "../io.js";
+import { prIssues } from "../issues.js";
 import {
   parseRules,
   type RulesSettings,
@@ -21,6 +22,7 @@ import {
   readRulesText,
   readRuleTags,
 } from "../rules.js";
+import type { Config } from "../schema/config.js";
 import type { Session } from "../schema/session.js";
 import { loadConfig } from "../store/stores.js";
 import { earliestSessionStart, readThoughtTrailers } from "../thought.js";
@@ -162,6 +164,12 @@ export interface PrAdr {
 export interface PrModel {
   base: PrBase;
   head: string;
+  /**
+   * The issues the pull request is for (`YEL-178`), from the branch name and the
+   * `Refs:` trailers, read only with prefixes set in `issueKeys`. Absent when
+   * there are none, so the output reads as before.
+   */
+  issues?: string[];
   /** What the project does with its record: it travels, or it stays local. */
   policy: "share" | "ignore";
   goals: PrGoal[];
@@ -511,6 +519,8 @@ export interface PrFormatOptions {
   includeFiles: boolean;
   includeSummaries: boolean;
   includeShapes: boolean;
+  /** Whether the issue line is written (`issueKeysInPr`); off keeps tracker ids private. */
+  includeIssues?: boolean;
   /** What the size cap dropped, said at the end of the description. */
   dropped?: PrDroppable[];
 }
@@ -565,9 +575,10 @@ function bandLines(model: PrModel): string[] {
 
 function ruleItem(rule: PrRule, opts: PrFormatOptions): string[] {
   const source = rule.source === undefined ? "" : ` · ${oneLine(rule.source)}`;
+  const issue = rule.forIssue === true ? " · this issue" : "";
   const text = rule.change === "removed" ? `~~${oneLine(rule.text)}~~` : oneLine(rule.text);
   const lines = [
-    `- <a id="${ruleAnchor(rule.id)}"></a>**${rule.id}** ${text} — ${ruleState(rule)}${source}`,
+    `- <a id="${ruleAnchor(rule.id)}"></a>**${rule.id}** ${text} — ${ruleState(rule)}${source}${issue}`,
   ];
   if (rule.oldText !== undefined) lines.push(`  - was: ~~${oneLine(rule.oldText)}~~`);
   if (rule.oldSource !== undefined) lines.push(`  - source was: ${oneLine(rule.oldSource)}`);
@@ -610,7 +621,11 @@ function adrLayerLines(adrs: readonly PrAdr[], opts: PrFormatOptions): string[] 
 
 /** The Markdown body of the PR: the band and the open layers first, then the closed ones. */
 export function formatPr(model: PrModel, opts: PrFormatOptions): string {
-  const lines: string[] = [...bandLines(model)];
+  const issues = opts.includeIssues === true ? (model.issues ?? []) : [];
+  const lines: string[] = [
+    ...(issues.length === 0 ? [] : [`**Issue:** ${issues.join(", ")}`, ""]),
+    ...bandLines(model),
+  ];
   const rules = model.rules ?? [];
   if (rules.length > 0) lines.push("", ...rulesLayerLines(rules, opts));
   if (model.adrs !== undefined && model.adrs.length > 0)
@@ -731,9 +746,10 @@ export interface PrRendered {
 /**
  * Fits the description under the cap by dropping the file lists first, then the
  * summaries (Story 10.1), then the Shape diagrams, and says what was left out. A description still over
- * the cap after both is cut, so GitHub never refuses the body.
+ * the cap after both is cut, so GitHub never refuses the body. The issue line
+ * is written only with `includeIssues` (`issueKeysInPr`).
  */
-export function renderPr(model: PrModel, cap = PR_CHAR_CAP): PrRendered {
+export function renderPr(model: PrModel, cap = PR_CHAR_CAP, includeIssues = false): PrRendered {
   const levels: (PrFormatOptions & { dropped: PrDroppable[] })[] = [
     { includeFiles: true, includeSummaries: true, includeShapes: true, dropped: [] },
     { includeFiles: false, includeSummaries: true, includeShapes: true, dropped: ["files"] },
@@ -750,6 +766,7 @@ export function renderPr(model: PrModel, cap = PR_CHAR_CAP): PrRendered {
       dropped: ["files", "summaries", "shapes"],
     },
   ];
+  for (const level of levels) level.includeIssues = includeIssues;
   for (const level of levels) {
     const text = formatPr(model, level);
     if (text.length <= cap) return { text, dropped: level.dropped, truncated: false };
@@ -830,6 +847,7 @@ async function collectPr(
   head: string,
   sessions: EffectiveSession[],
   env: NodeJS.ProcessEnv,
+  config: Config,
 ): Promise<PrModel> {
   const commits = await readPrCommits(gitRoot, base.commit, head, env);
   const userEmail = await gitUserEmail(gitRoot, env);
@@ -873,7 +891,7 @@ async function collectPr(
     )
       adr.added = true;
 
-  const settings = (await loadConfig(env)).rules;
+  const settings = config.rules;
   const { rules, headTags } = await prRuleLayer(gitRoot, base.commit, head, changed, settings, env);
   const headIds = new Set(rules.filter((rule) => rule.change !== "removed").map((r) => r.id));
   for (const tag of headTags) for (const id of tag.ids) headIds.add(id);
@@ -910,13 +928,45 @@ async function collectPr(
   }
   const migrations = changed.filter(isMigration).map((file) => ({ file, anchor: anchorOf(file) }));
 
+  const issues = await readPrIssues(gitRoot, base.commit, head, config.issueKeys, env);
+  const issueRules =
+    issues.length === 0
+      ? rules
+      : rules.map((rule) =>
+          rule.source !== undefined && issues.includes(rule.source.trim())
+            ? { ...rule, forIssue: true }
+            : rule,
+        );
+
   return {
     ...model,
+    ...(issues.length === 0 ? {} : { issues }),
     thoughts,
     ...(adrs.length === 0 ? {} : { adrs }),
-    rules,
+    rules: issueRules,
     attention: buildAttention({ rules, adrs, dependencies, migrations, unlinked: model.unlinked }),
   };
+}
+
+/**
+ * The issues of `base..head`: the checked-out branch's name, then the commits'
+ * `Refs:` trailers. Without `issueKeys` nothing is read.
+ */
+async function readPrIssues(
+  gitRoot: string,
+  base: string,
+  head: string,
+  keys: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  if (keys.length === 0) return [];
+  const branch = await git(gitRoot, ["symbolic-ref", "--quiet", "--short", "HEAD"], env);
+  const refs = await git(
+    gitRoot,
+    ["log", "--format=%(trailers:key=Refs,valueonly)", `${base}..${head}`],
+    env,
+  );
+  return prIssues({ branch, refs: (refs ?? "").split("\n"), keys });
 }
 
 /** A file's text at a revision, or undefined when the revision does not have it. */
@@ -1033,12 +1083,13 @@ async function pullRequestFor(
     const base = await resolvePrBase(gitRoot, undefined, env).catch(() => undefined);
     if (base === undefined) return undefined;
     const branch = await git(gitRoot, ["symbolic-ref", "--quiet", "--short", "HEAD"], env);
-    const model = await collectPr(root, gitRoot, base, head, await load(), env);
+    const config = await loadConfig(env);
+    const model = await collectPr(root, gitRoot, base, head, await load(), env, config);
     return {
       ...(branch === undefined ? {} : { branch }),
       base: base.ref,
       model,
-      markdown: renderPr(model).text,
+      markdown: renderPr(model, PR_CHAR_CAP, config.issueKeysInPr).text,
     };
   } catch {
     return undefined;
@@ -1081,9 +1132,10 @@ export async function pr(opts: PrOptions): Promise<PrModel> {
   if (head === undefined) throw new CliError("HEAD has no commits yet");
   const base = await resolvePrBase(gitRoot, opts.base, env);
   const sessions = await loadEffectiveSessions(root, opts.io);
-  const model = await collectPr(root, gitRoot, base, head, sessions, env);
+  const config = await loadConfig(env);
+  const model = await collectPr(root, gitRoot, base, head, sessions, env, config);
 
-  const rendered = renderPr(model, opts.cap ?? PR_CHAR_CAP);
+  const rendered = renderPr(model, opts.cap ?? PR_CHAR_CAP, config.issueKeysInPr);
   if (opts.copy === true && !(await copyToClipboard(rendered.text, env))) {
     opts.io.warn(
       "could not copy: no clipboard tool found (wl-copy, xclip, pbcopy or clip); the Markdown is on stdout",

@@ -40,7 +40,7 @@ function assertKey(key: string): asserts key is (typeof CONFIG_KEYS)[number] {
 
 /** Command-line text to a value: JSON when it parses, comma lists for arrays, else a string. */
 function parseValue(key: string, raw: string): unknown {
-  if (key === "agents" && !raw.trim().startsWith("[")) {
+  if ((key === "agents" || key === "issueKeys") && !raw.trim().startsWith("[")) {
     return raw
       .split(",")
       .map((s) => s.trim())

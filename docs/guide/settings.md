@@ -180,6 +180,22 @@ A commit made hours after the last message is probably not about that message, s
 
 `path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule tested. `cogit rules`, `why` and `pr` read them; a repository without the file has no rules. Set them as JSON: `cogit config set rules '{"path":"docs/rules.md"}'`.
 
+### Issue keys
+
+`issueKeys` · default none
+
+**Issue id prefixes (`YEL`, `PROJ`) the pull request reads from the branch and `Refs:` trailers.**
+
+A branch such as `yel-178-rules` or `feat/yel-178`, or a `Refs: YEL-178` trailer, names the issue the pull request is for; the map's Pull request view shows it beside the branch, and a rule whose source is that id is marked as this issue's. Empty by default: nothing is read, so a word such as `UTF-8` never counts. cogit never talks to the tracker. Set them as a list: `cogit config set issueKeys YEL,PROJ`.
+
+### Issue in description
+
+`issueKeysInPr` · default `false`
+
+**Whether `cogit pr` writes the issue line into the pull request's description.**
+
+Off by default, so an internal tracker's ids stay out of a public pull request; the map shows the issue either way. Turn it on where the tracker is public too.
+
 ### Server port
 
 `serverPort` · default `4747`

@@ -284,6 +284,25 @@ export const CLI_ONLY: CliSetting[] = [
       'rules. Set them as JSON: `cogit config set rules \'{"path":"docs/rules.md"}\'`.',
   },
   {
+    key: "issueKeys",
+    label: "Issue keys",
+    help: "Issue id prefixes (`YEL`, `PROJ`) the pull request reads from the branch and `Refs:` trailers.",
+    details:
+      "A branch such as `yel-178-rules` or `feat/yel-178`, or a `Refs: YEL-178` trailer, names " +
+      "the issue the pull request is for; the map's Pull request view shows it beside the " +
+      "branch, and a rule whose source is that id is marked as this issue's. Empty by default: " +
+      "nothing is read, so a word such as `UTF-8` never counts. cogit never talks to the " +
+      "tracker. Set them as a list: `cogit config set issueKeys YEL,PROJ`.",
+  },
+  {
+    key: "issueKeysInPr",
+    label: "Issue in description",
+    help: "Whether `cogit pr` writes the issue line into the pull request's description.",
+    details:
+      "Off by default, so an internal tracker's ids stay out of a public pull request; the " +
+      "map shows the issue either way. Turn it on where the tracker is public too.",
+  },
+  {
     key: "serverPort",
     label: "Server port",
     help: "Port of the local map server on 127.0.0.1.",

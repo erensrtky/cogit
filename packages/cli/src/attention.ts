@@ -26,6 +26,11 @@ export interface PrRule {
   tested: boolean;
   /** The branch's changed files that tag the rule, sorted. */
   files: string[];
+  /**
+   * The rule's source is one of the pull request's issues (`YEL-178`): this
+   * issue asked for it. Only a label; the band and the rule's state ignore it.
+   */
+  forIssue?: boolean;
 }
 
 export type PrAttentionKind =

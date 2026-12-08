@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ISSUE_KEY_PATTERN } from "../issues.js";
 import { DEFAULT_RULES } from "../rules.js";
 import { IsoDate } from "./common.js";
 
@@ -153,6 +154,28 @@ export const Config = z.object({
     idPattern: DEFAULT_RULES.idPattern,
     testGlobs: [...DEFAULT_RULES.testGlobs],
   })),
+  /**
+   * The issue id prefixes (`YEL`, `PROJ`) the pull request reads from the branch
+   * name and the `Refs:` trailers. Empty by default: nothing is read, so a word
+   * such as `UTF-8` is never taken for an issue.
+   */
+  issueKeys: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .max(20)
+        .regex(ISSUE_KEY_PATTERN, "an issue key is letters and digits, starting with a letter"),
+    )
+    .max(50)
+    .default([]),
+  /**
+   * Whether `cogit pr` writes the issue line into the description. Off by
+   * default, so an internal tracker's ids stay out of a public pull request;
+   * the map shows them either way.
+   */
+  issueKeysInPr: z.boolean().default(false),
   agents: z.array(z.string().min(1)).default(["claude-code"]),
   /** Project roots ("don't ask again" in this project) where the setup hint stays silent. */
   setupHintOff: z.array(z.string().min(1)).default([]),

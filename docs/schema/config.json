@@ -175,6 +175,20 @@
       ],
       "additionalProperties": false
     },
+    "issueKeys": {
+      "default": [],
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^[A-Z][A-Z0-9]*$"
+      }
+    },
+    "issueKeysInPr": {
+      "default": false,
+      "type": "boolean"
+    },
     "agents": {
       "default": [
         "claude-code"
@@ -217,6 +231,8 @@
     "inbox",
     "updateCheck",
     "rules",
+    "issueKeys",
+    "issueKeysInPr",
     "agents",
     "setupHintOff"
   ],

@@ -84,6 +84,23 @@ written yet, each with a **Write** button. Writing a rule appends it to this fil
 decision makes a proposed ADR. The line is only for the branch the session ran on, so merging
 the branch writes nothing and needs no cleanup.
 
+### The issue
+
+A pull request is usually for one issue, and a rule's source is often that issue's id
+(`- R7: Prices are stored in cents. (YEL-178)`). Tell cogit your tracker's prefixes and it
+reads the issue from the branch name (`yel-178-prices`, `feat/yel-178`) and from `Refs:`
+trailers (`Refs: YEL-178`):
+
+```sh
+cogit config set issueKeys YEL,PROJ
+```
+
+The map's Pull request view then shows `Issue: YEL-178` beside the branch, and a rule whose
+source is that id is marked **this issue** in the rules layer. Only the prefixes you set count,
+so `UTF-8` in a commit is never an issue; cogit never talks to the tracker. `cogit pr` keeps
+the issue out of the description unless you turn on `issueKeysInPr`, so an internal tracker's
+ids stay out of a public pull request.
+
 ## Settings
 
 The file, the id pattern and the test globs are one setting, `rules`:
