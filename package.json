@@ -18,7 +18,7 @@
     "schemas": "UPDATE_SCHEMAS=1 vitest run packages/cli/test/schema-export.test.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
