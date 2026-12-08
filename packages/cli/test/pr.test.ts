@@ -3,6 +3,7 @@ import { access, chmod, mkdir, readFile, symlink, writeFile } from "node:fs/prom
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
+import { configSet } from "../src/commands/config.js";
 import { init } from "../src/commands/init.js";
 import { shortHash } from "../src/commands/log.js";
 import {
@@ -338,6 +339,43 @@ describe("cogit pr (Story 10.1)", () => {
       { env },
     );
     expect(await branchPullRequest(fresh, [], env)).toBeUndefined();
+  });
+
+  it("reads the issue from the branch and Refs trailers only with issueKeys set", async () => {
+    await git("checkout", "-q", "-b", "yel-178-kurallar");
+    await commit(
+      { "docs/rules.md": "- R1: Read the issue id only when asked (YEL-178)\n" },
+      "docs: rule",
+    );
+    await git(
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "fix: decode UTF-8",
+      "-m",
+      "Refs: YEL-200, UTF-8",
+    );
+    const before = await pr({ dir: root, io: fakeIo(env), json: true });
+    expect(before.issues).toBeUndefined();
+    expect(before.rules[0]?.forIssue).toBeUndefined();
+
+    await configSet("issueKeys", "yel", fakeIo(env));
+    const quiet = fakeIo(env);
+    const model = await pr({ dir: root, io: quiet });
+    expect(model.issues).toEqual(["YEL-178", "YEL-200"]);
+    expect(model.rules[0]).toMatchObject({ id: "R1", source: "YEL-178", forIssue: true });
+    // Kept out of the description by default; the rule still names its source.
+    expect(quiet.lines.join("\n")).not.toContain("**Issue:**");
+    expect(quiet.lines.join("\n")).toContain("· YEL-178 · this issue");
+    const view = await branchPullRequest(root, [session()], env);
+    expect(view?.model.issues).toEqual(["YEL-178", "YEL-200"]);
+    expect(view?.markdown).toBe(quiet.lines.join("\n"));
+
+    await configSet("issueKeysInPr", "true", fakeIo(env));
+    const shown = fakeIo(env);
+    await pr({ dir: root, io: shown });
+    expect(shown.lines[0]).toBe("**Issue:** YEL-178, YEL-200");
   });
 
   it("prints the same content as JSON for other tools", async () => {

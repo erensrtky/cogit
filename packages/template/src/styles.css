@@ -3885,6 +3885,15 @@ a.home-day:hover {
   color: var(--accent);
 }
 
+.pr-rule-issue {
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+.pr-issue {
+  font-size: 0.9rem;
+}
+
 .pr-rule-old {
   font-size: 0.85rem;
 }

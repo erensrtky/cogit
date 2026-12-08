@@ -241,6 +241,8 @@ export const fixture: LineageViewModel = {
     model: {
       base: { ref: "origin/main", commit: "0".repeat(40) },
       head: "1".repeat(40),
+      // The issue the branch is for, read with `issueKeys: ["MAP"]`.
+      issues: ["MAP-12"],
       policy: "share",
       goals: [
         {
@@ -320,9 +322,11 @@ export const fixture: LineageViewModel = {
         {
           id: "R14",
           text: "A fixture session starts after the one before it.",
+          source: "MAP-12",
           change: "added",
           tested: false,
           files: ["packages/template/src/fixture.ts"],
+          forIssue: true,
         },
         {
           id: "R2",

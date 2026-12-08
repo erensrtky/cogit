@@ -133,6 +133,9 @@ function PullRequestBody({
           <h2>
             {state.pr.branch ?? "HEAD"} <span className="muted">→ {state.pr.base}</span>
           </h2>
+          {model.issues !== undefined && model.issues.length > 0 ? (
+            <p className="pr-issue">Issue: {model.issues.join(", ")}</p>
+          ) : null}
           <p className="muted">{pullRequestCounts(state.pr)}</p>
         </div>
         <div className="pr-copy">
@@ -404,6 +407,7 @@ function RuleItem({ rule }: { rule: Rule }) {
         {ruleState(rule)}
       </span>
       {rule.source === undefined ? null : <span className="muted"> · {rule.source}</span>}
+      {rule.forIssue === true ? <span className="pr-rule-issue"> · this issue</span> : null}
       {rule.oldText === undefined ? null : (
         <div className="muted pr-rule-old">
           was: <del>{rule.oldText}</del>
