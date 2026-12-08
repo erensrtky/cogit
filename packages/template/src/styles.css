@@ -3885,6 +3885,11 @@ a.home-day:hover {
   color: var(--accent);
 }
 
+.pr-rule-failing {
+  color: var(--danger, #d9483b);
+  font-weight: 600;
+}
+
 .pr-rule-issue {
   font-size: 0.8rem;
   color: var(--accent);

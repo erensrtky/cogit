@@ -28,6 +28,11 @@ export const RulesConfig = z.object({
     .array(z.string().trim().min(1).max(500))
     .max(100)
     .default(() => [...DEFAULT_RULES.testGlobs]),
+  /** JUnit XML files a test tool wrote; empty reads no test results. */
+  testResults: z
+    .array(z.string().trim().min(1).max(500))
+    .max(50)
+    .default(() => [...DEFAULT_RULES.testResults]),
 });
 
 export const Config = z.object({
@@ -146,13 +151,14 @@ export const Config = z.object({
   updateCheck: z.boolean().default(true),
   /**
    * The repository rules `cogit rules`, `why` and `pr` read: the rules file,
-   * the rule id pattern and the test file globs. A repository without the file
+   * the rule id pattern, the test file globs and the test result files. A repository without the file
    * has no rules, and everything reads as before.
    */
   rules: RulesConfig.default(() => ({
     path: DEFAULT_RULES.path,
     idPattern: DEFAULT_RULES.idPattern,
     testGlobs: [...DEFAULT_RULES.testGlobs],
+    testResults: [...DEFAULT_RULES.testResults],
   })),
   /**
    * The issue id prefixes (`YEL`, `PROJ`) the pull request reads from the branch

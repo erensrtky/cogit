@@ -25,6 +25,12 @@ import {
 import type { Config } from "../schema/config.js";
 import type { Session } from "../schema/session.js";
 import { loadConfig } from "../store/stores.js";
+import {
+  headCommitTime,
+  readTestResults,
+  ruleTestStatuses,
+  type TestResults,
+} from "../test-results.js";
 import { earliestSessionStart, readThoughtTrailers } from "../thought.js";
 import { buildMessages } from "../view/lineage.js";
 import type { ViewNode, ViewPullRequest, ViewShapeTool } from "../view/model.js";
@@ -892,7 +898,23 @@ async function collectPr(
       adr.added = true;
 
   const settings = config.rules;
-  const { rules, headTags } = await prRuleLayer(gitRoot, base.commit, head, changed, settings, env);
+  const results =
+    settings.testResults.length === 0
+      ? undefined
+      : await readTestResults(
+          gitRoot,
+          settings.testResults,
+          await headCommitTime(gitRoot, head, env),
+        );
+  const { rules, headTags } = await prRuleLayer(
+    gitRoot,
+    base.commit,
+    head,
+    changed,
+    settings,
+    env,
+    results === undefined || results.stale ? undefined : results,
+  );
   const headIds = new Set(rules.filter((rule) => rule.change !== "removed").map((r) => r.id));
   for (const tag of headTags) for (const id of tag.ids) headIds.add(id);
   const thoughts = model.thoughts.map((thought) => {
@@ -944,7 +966,15 @@ async function collectPr(
     thoughts,
     ...(adrs.length === 0 ? {} : { adrs }),
     rules: issueRules,
-    attention: buildAttention({ rules, adrs, dependencies, migrations, unlinked: model.unlinked }),
+    attention: buildAttention({
+      rules,
+      adrs,
+      dependencies,
+      migrations,
+      unlinked: model.unlinked,
+      // Only said where there are rules for the results to speak of.
+      testResultsStale: results?.stale === true && rules.length > 0,
+    }),
   };
 }
 
@@ -1008,6 +1038,8 @@ export async function prRuleLayer(
   changed: readonly string[],
   settings: RulesSettings,
   env: NodeJS.ProcessEnv,
+  /** Fresh test results; their cases give each rule a `testStatus`. */
+  results?: TestResults,
 ): Promise<{ rules: PrRule[]; headTags: RuleTag[] }> {
   const baseText = await readRulesText(gitRoot, settings, env, base);
   const headText = await readRulesText(gitRoot, settings, env, head);
@@ -1019,6 +1051,9 @@ export async function prRuleLayer(
     headTags,
     changedFiles: changed,
     testGlobs: settings.testGlobs,
+    ...(results === undefined
+      ? {}
+      : { testStatuses: ruleTestStatuses(results.cases, headTags, settings, gitRoot) }),
   });
   return { rules, headTags };
 }

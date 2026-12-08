@@ -14,6 +14,7 @@ import {
   writeRule,
 } from "../rules.js";
 import { loadConfig } from "../store/stores.js";
+import { headCommitTime, readTestResults, ruleTestStatuses } from "../test-results.js";
 
 /**
  * `cogit rules`: the repository's rules with the files that tag each one and
@@ -32,6 +33,12 @@ export interface RulesList {
   found: boolean;
   rules: RuleReport[];
   problems: RuleProblem[];
+  /**
+   * The test result files read (`rules.testResults`), and whether they are
+   * older than the head commit; when they are, no rule has a `testStatus`.
+   * Absent when none is set or none exists.
+   */
+  testResults?: { paths: string[]; stale: boolean };
 }
 
 export interface RulesOptions {
@@ -83,12 +90,27 @@ export async function collectRules(
     return { version: 1, path: settings.path, found: false, rules: [], problems: [] };
   const parsed = parseRules(text, settings.idPattern);
   const tags = await readRuleTags(gitRoot, settings, env);
+  const results =
+    settings.testResults.length === 0
+      ? undefined
+      : await readTestResults(
+          gitRoot,
+          settings.testResults,
+          await headCommitTime(gitRoot, "HEAD", env),
+        );
+  const statuses =
+    results === undefined || results.stale
+      ? undefined
+      : ruleTestStatuses(results.cases, tags, settings, gitRoot);
   return {
     version: 1,
     path: settings.path,
     found: true,
-    rules: reportRules(parsed.rules, tags, settings.testGlobs),
+    rules: reportRules(parsed.rules, tags, settings.testGlobs, statuses),
     problems: checkRules(parsed, tags, settings.path),
+    ...(results === undefined
+      ? {}
+      : { testResults: { paths: results.paths, stale: results.stale } }),
   };
 }
 
@@ -109,13 +131,23 @@ export async function rules(opts: RulesOptions): Promise<RulesList> {
   }
   if (opts.check !== true) {
     if (list.rules.length === 0) io.out(`No rules in ${list.path}.`);
+    if (list.testResults?.stale === true)
+      io.out(
+        `Test results are older than the head; not read: ${list.testResults.paths.join(", ")}`,
+      );
     for (const rule of list.rules) {
       const source = rule.source === undefined ? "" : ` (${rule.source})`;
-      const state = rule.tested
+      const tested = rule.tested
         ? `tested in ${rule.tests} file${rule.tests === 1 ? "" : "s"}`
         : rule.tags === 0
           ? "no tag"
           : "no test";
+      const state =
+        rule.testStatus === "failing"
+          ? `${tested} · test failing`
+          : rule.testStatus === "passing"
+            ? `${tested} · test passes`
+            : tested;
       io.out(`${rule.id} ${rule.text}${source}`);
       io.out(`  ${rule.tags} file${rule.tags === 1 ? "" : "s"} · ${state}`);
     }

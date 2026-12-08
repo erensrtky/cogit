@@ -45,7 +45,7 @@ record, because the Action reads it from the remote. Delete the file to stop it.
 ## What it prints
 
 First a band of what to look at, each line linking to its place: rules the branch changes or
-leaves untested, new or changed ADRs, new dependencies, migrations, commits without a thought
+leaves untested, rules whose test is failing (with [test results](rules.md#test-results)), new or changed ADRs, new dependencies, migrations, commits without a thought
 ([Rules](rules.md) explains the rules).
 
 In the map's view only, a line above that band reads **Suggested, not yet written: N rules, M

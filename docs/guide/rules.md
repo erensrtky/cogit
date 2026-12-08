@@ -45,13 +45,34 @@ Write `@rule R12` anywhere in a file, in whatever comment syntax the language ha
 ids go after one tag, `@rule R12 R13`. cogit does not know comment syntax: it searches the
 text, and a tag covers the whole file. When a test file tags a rule (`*.test.*`, `*_test.*`,
 `*.spec.*`, or anything under `tests/`, `test/`, `spec/`), the rule counts as **tested**.
-Whether that test passes is not cogit's to say.
+
+## Test results
+
+cogit never writes or runs tests, but it can read what your test tool wrote. Most can write
+JUnit XML (vitest `--reporter=junit`, jest-junit, `pytest --junitxml`, PHPUnit `--log-junit`,
+go-junit-report). Point cogit at the files:
+
+```sh
+cogit config set rules '{"testResults":["reports/junit.xml"]}'
+```
+
+A test case counts for a rule when its name or class names the rule's id (`R12 rejects an end
+before the start`), or when its file is a test file that tags the rule with `@rule`. A rule
+then reads **test passes** when its cases pass and **test failing** when one fails (a skipped
+case counts for nothing); a rule no case counts for reads as before, tested or no test.
+
+When a result file is older than the head commit, the results were not run on this code:
+cogit says **test results are older than the head** and reads none of them, so an old run
+neither vouches for a rule nor raises a false alarm. In CI a fresh checkout makes every file
+new, so this check only helps locally; there, write the results and run `cogit pr` in the same
+job. With no `testResults`, or no file at those paths, nothing changes.
 
 ## In the terminal
 
 ```sh
-cogit rules            # each rule, how many files tag it, whether a test does
-cogit rules --json     # the same for an agent: { "version": 1, "rules": [...] }
+cogit rules            # each rule, how many files tag it, whether a test does (and passes)
+cogit rules --json     # the same for an agent: { "version": 1, "rules": [...] }; with test
+                       # results each rule has "testStatus": passing, failing or none
 cogit rules --check    # an id used twice, a tag naming no rule; exits 1 on one
 cogit rules add "one checkable sentence" --source ADR-0004  # append with the next number
 cogit why src/time.ts  # also lists the rules the file tags, with their text
@@ -64,13 +85,15 @@ it commits.
 
 `cogit pr` and the map's Pull request view read the branch as layers:
 
-1. A band, **N things to look at**: rules the branch adds, changes or removes, rules it adds or
-   touches that no test tags, ADRs it adds or changes, new dependencies (`package.json`,
+1. A band, **N things to look at**: rules the branch adds, changes or removes, test results
+   older than the head, rules whose test is failing, rules it adds or touches that no test
+   checks, ADRs it adds or changes, new dependencies (`package.json`,
    `composer.json`, `requirements*.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`), migrations
    and schema files, and commits without a recorded thought. Each line links to its place
    below. With nothing to show it reads "Nothing to look at."
 2. **Rules**: the rules the branch changes (the old text struck through), then the ones its
-   files tag without changing them, each marked added, changed, tested or no test.
+   files tag without changing them, each marked added, changed, tested or no test (with test
+   results: test passes or test failing).
 3. **Decisions**: the ADRs the branch falls under ([more](adr.md)).
 4. **Thoughts** and the **commits without a recorded thought**, closed until you open them.
 
@@ -103,7 +126,7 @@ ids stay out of a public pull request.
 
 ## Settings
 
-The file, the id pattern and the test globs are one setting, `rules`:
+The file, the id pattern, the test globs and the test result files are one setting, `rules`:
 
 ```sh
 cogit config set rules '{"path":"RULES.md","idPattern":"REQ-\\d+"}'

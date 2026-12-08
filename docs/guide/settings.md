@@ -174,11 +174,11 @@ A commit made hours after the last message is probably not about that message, s
 
 ### Rules
 
-`rules` · default `{"path":"docs/rules.md","idPattern":"R\\d+","testGlobs":["**/*.test.*","**/*_test.*","**/*.spec.*","tests/**","test/**","spec/**"]}`
+`rules` · default `{"path":"docs/rules.md","idPattern":"R\\d+","testGlobs":["**/*.test.*","**/*_test.*","**/*.spec.*","tests/**","test/**","spec/**"],"testResults":[]}`
 
 **Where the repository's rules are, what a rule id looks like, which files are tests.**
 
-`path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule tested. `cogit rules`, `why` and `pr` read them; a repository without the file has no rules. Set them as JSON: `cogit config set rules '{"path":"docs/rules.md"}'`.
+`path` is the rules file (one `- R12: text (source)` line per rule), `idPattern` the rule id as a regular expression, `testGlobs` the files whose `@rule` tags make a rule tested, `testResults` the JUnit XML files a test tool wrote (empty by default): with them a rule's test reads passing or failing, unless the files are older than the head. `cogit rules`, `why` and `pr` read them; a repository without the file has no rules. Set them as JSON: `cogit config set rules '{"path":"docs/rules.md"}'`.
 
 ### Issue keys
 
